@@ -1,0 +1,95 @@
+{
+  "name": "fayda-verify",
+  "version": "0.1.0",
+  "description": "Offline verifier for Ethiopian Fayda national ID QR credentials: library, CLI and framework adapters. Not affiliated with or endorsed by NIDP.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/fayda-verify.git",
+    "directory": "packages/fayda-verify"
+  },
+  "bin": {
+    "fayda-verify": "./bin/fayda-verify.cjs"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./express": {
+      "import": {
+        "types": "./dist/esm/adapters/express.d.ts",
+        "default": "./dist/esm/adapters/express.js"
+      },
+      "require": {
+        "types": "./dist/cjs/adapters/express.d.ts",
+        "default": "./dist/cjs/adapters/express.js"
+      }
+    },
+    "./fastify": {
+      "import": {
+        "types": "./dist/esm/adapters/fastify.d.ts",
+        "default": "./dist/esm/adapters/fastify.js"
+      },
+      "require": {
+        "types": "./dist/cjs/adapters/fastify.d.ts",
+        "default": "./dist/cjs/adapters/fastify.js"
+      }
+    },
+    "./next": {
+      "import": {
+        "types": "./dist/esm/adapters/next.d.ts",
+        "default": "./dist/esm/adapters/next.js"
+      },
+      "require": {
+        "types": "./dist/cjs/adapters/next.d.ts",
+        "default": "./dist/cjs/adapters/next.js"
+      }
+    },
+    "./schema/result.schema.json": "./schema/result.schema.json",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "files": [
+    "bin",
+    "dist/esm",
+    "dist/cjs",
+    "schema",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean.mjs dist schema && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node ../../scripts/write-dist-pkg.mjs dist && node ../../scripts/copy-schema.mjs",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "node ../../scripts/clean.mjs .test-build && tsc -p tsconfig.test.json",
+    "test": "node ../../scripts/run-tests.mjs .test-build/test"
+  },
+  "dependencies": {
+    "@fayda-verify/core": "0.1.0",
+    "@fayda-verify/scan": "0.1.0",
+    "busboy": "1.6.0"
+  },
+  "devDependencies": {
+    "@types/busboy": "1.5.5",
+    "@types/express": "5.0.6",
+    "express": "5.3.0",
+    "fastify": "5.12.8"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
