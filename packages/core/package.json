@@ -1,0 +1,57 @@
+{
+  "name": "@fayda-verify/core",
+  "version": "0.1.0",
+  "description": "Offline, zero-dependency parser and signature verifier for Ethiopian Fayda national ID QR credentials. Not affiliated with or endorsed by NIDP.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/fayda-verify.git",
+    "directory": "packages/core"
+  },
+  "keywords": ["fayda", "ethiopia", "national-id", "qr", "jws", "mosip", "verifiable-credentials", "offline"],
+  "exports": {
+    ".": {
+      "browser": {
+        "types": "./dist/esm/index.browser.d.ts",
+        "default": "./dist/esm/index.browser.js"
+      },
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./schema/result.schema.json": "./schema/result.schema.json",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "files": [
+    "dist/esm",
+    "dist/cjs",
+    "schema",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node ../../scripts/write-dist-pkg.mjs dist",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "node ../../scripts/clean.mjs .test-build && tsc -p tsconfig.test.json",
+    "test": "node ../../scripts/run-tests.mjs .test-build/test",
+    "coverage": "npm run pretest && node ../../scripts/run-tests.mjs .test-build/test --coverage",
+    "fuzz": "npm run pretest && node ../../scripts/run-tests.mjs .test-build/test --only fuzz --env FUZZ_ITERATIONS=300000"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
