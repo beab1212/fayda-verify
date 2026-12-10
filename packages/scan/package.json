@@ -1,0 +1,66 @@
+{
+  "name": "@fayda-verify/scan",
+  "version": "0.1.0",
+  "description": "Image and PDF input for @fayda-verify/core: finds and decodes the Fayda QR code (zxing-cpp via WebAssembly), fully offline. Not affiliated with or endorsed by NIDP.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/fayda-verify.git",
+    "directory": "packages/scan"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "files": [
+    "dist/esm",
+    "dist/cjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node ../../scripts/write-dist-pkg.mjs dist",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "node ../../scripts/clean.mjs .test-build && tsc -p tsconfig.test.json",
+    "test": "node ../../scripts/run-tests.mjs .test-build/test"
+  },
+  "dependencies": {
+    "@fayda-verify/core": "0.1.0",
+    "sharp": "0.35.5",
+    "zxing-wasm": "3.1.8"
+  },
+  "peerDependencies": {
+    "pdfjs-dist": "^6.4.0"
+  },
+  "peerDependenciesMeta": {
+    "pdfjs-dist": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "pdfjs-dist": "6.5.438",
+    "qrcode": "1.5.4",
+    "@types/qrcode": "1.5.6"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
