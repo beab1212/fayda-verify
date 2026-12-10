@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayda-verify.invalid/schema/result.schema.json",
+  "title": "FaydaResultJson",
+  "description": "JSON form of a fayda-verify result (contract version 1). This is what serializeResult() and the CLI emit. The in-memory FaydaResult additionally carries face.bytes as a Uint8Array, which has no JSON representation and is omitted here. Enum members are stable: they may be added to, never renamed or removed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["parsed", "document", "format", "payloadVersion", "fields", "issues", "signature", "validity", "raw", "meta", "error"],
+  "properties": {
+    "parsed": {
+      "type": "boolean",
+      "description": "True when the input was recognised as a supported credential and decoded without a top-level error. Says NOTHING about authenticity: check signature.signatureValid for that."
+    },
+    "document": { "enum": ["fayda", null], "description": "Document family, or null when the input was not recognised." },
+    "format": { "$ref": "#/$defs/CredentialFormat" },
+    "payloadVersion": { "type": ["integer", "null"], "minimum": 0, "description": "The version declared inside the payload (the Fayda text format's V field). Null when absent, unparseable, or not applicable to the format." },
+    "fields": { "$ref": "#/$defs/FaydaFields" },
+    "issues": {
+      "type": "array",
+      "description": "Structural problems found with individual fields. Never contains field values.",
+      "items": { "$ref": "#/$defs/FaydaIssue" }
+    },
+    "signature": { "$ref": "#/$defs/FaydaSignature" },
+    "validity": { "$ref": "#/$defs/FaydaValidity" },
+    "face": { "$ref": "#/$defs/FaydaFaceJson" },
+    "raw": { "$ref": "#/$defs/FaydaRaw" },
+    "meta": { "$ref": "#/$defs/FaydaMeta" },
+    "error": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/FaydaError" }]
+    }
+  },
+  "$defs": {
+    "CredentialFormat": {
+      "title": "CredentialFormat",
+      "description": "Which codec decoded the input. Null when no codec recognised it.",
+      "enum": ["fayda-text", "mosip-claim169", "mosip-pixelpass", null]
+    },
+    "ErrorCode": {
+      "title": "ErrorCode",
+      "description": "Why a result has no usable credential. Stable; see docs/errors.md for user-facing remediation.",
+      "enum": ["NO_QR_FOUND", "QR_UNREADABLE", "NOT_FAYDA", "UNSUPPORTED_VERSION", "INPUT_TOO_LARGE"]
+    },
+    "VerifyReason": {
+      "title": "VerifyReason",
+      "description": "Why signatureValid is false. Stable; additive only.",
+      "enum": [
+        "SIGNATURE_MISSING",
+        "MALFORMED_JWS",
+        "MALFORMED_SIGNATURE",
+        "UNSUPPORTED_ALGORITHM",
+        "UNSUPPORTED_VERSION",
+        "NO_TRUSTED_KEY",
+        "INVALID_SIGNATURE"
+      ]
+    },
+    "ValidityReason": {
+      "title": "ValidityReason",
+      "description": "Why temporallyValid is false.",
+      "enum": ["EXPIRED", "NOT_YET_VALID"]
+    },
+    "IssueCode": {
+      "title": "IssueCode",
+      "enum": ["MISSING", "MALFORMED", "DUPLICATE", "UNSUPPORTED_FORMAT"]
+    },
+    "KeySource": {
+      "title": "KeySource",
+      "enum": ["bundled", "caller", null]
+    },
+    "Gender": {
+      "title": "Gender",
+      "description": "M = male, F = female, O = other (MOSIP Claim 169 only; the Fayda text format only carries M or F).",
+      "enum": ["M", "F", "O", null]
+    },
+    "FaceFormat": {
+      "title": "FaceFormat",
+      "enum": ["webp", "jpeg", "jp2", "avif", "png"]
+    },
+    "FaydaFields": {
+      "title": "FaydaFields",
+      "description": "Personal data. Each field is validated independently; a malformed field is null and listed in issues.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fullName", "gender", "fan", "dateOfBirth"],
+      "properties": {
+        "fullName": { "type": ["string", "null"], "maxLength": 512 },
+        "gender": { "$ref": "#/$defs/Gender" },
+        "fan": { "type": ["string", "null"], "pattern": "^[0-9]{10,20}$", "description": "Fayda card number (FAN)." },
+        "dateOfBirth": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "ISO yyyy-mm-dd. For the Fayda text format this is the D field, which is OBSERVED (not confirmed by NIDP) to be the Gregorian date of birth."
+        }
+      }
+    },
+    "FaydaIssue": {
+      "title": "FaydaIssue",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "code"],
+      "properties": {
+        "field": { "type": "string", "description": "Result field name (fullName, gender, fan, dateOfBirth, payloadVersion, face) or 'fields' for the key/value section as a whole." },
+        "code": { "$ref": "#/$defs/IssueCode" }
+      }
+    },
+    "FaydaSignature": {
+      "title": "FaydaSignature",
+      "description": "A valid signature proves the credential was produced by the holder of the signing key and has not been altered since. It does NOT prove the card is current, unrevoked, unexpired, or that the presenter is its subject.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checked", "present", "signatureValid", "algorithm", "keySource", "keyFingerprint", "keyLabel", "reason"],
+      "properties": {
+        "checked": { "type": "boolean", "description": "True when a verification attempt was made. A parse-only result has checked=false." },
+        "present": { "type": "boolean", "description": "True when the input carries a signature segment." },
+        "signatureValid": { "type": "boolean" },
+        "algorithm": { "type": ["string", "null"], "description": "The algorithm actually used to verify (e.g. RS256), or the declared one when verification did not run." },
+        "keySource": { "$ref": "#/$defs/KeySource" },
+        "keyFingerprint": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "Lowercase hex SHA-256 of the DER SubjectPublicKeyInfo of the key that verified." },
+        "keyLabel": { "type": ["string", "null"], "maxLength": 128 },
+        "reason": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/VerifyReason" }]
+        }
+      }
+    },
+    "FaydaValidity": {
+      "title": "FaydaValidity",
+      "description": "Validity window declared inside the credential. The Fayda text format declares none, so all members are null for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuedAt", "notBefore", "expiresAt", "temporallyValid", "reason"],
+      "properties": {
+        "issuedAt": { "type": ["string", "null"] },
+        "notBefore": { "type": ["string", "null"] },
+        "expiresAt": { "type": ["string", "null"] },
+        "temporallyValid": { "type": ["boolean", "null"], "description": "Null when the credential declares no window or when it was not evaluated." },
+        "reason": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ValidityReason" }]
+        }
+      }
+    },
+    "FaydaFaceJson": {
+      "title": "FaydaFaceJson",
+      "description": "Embedded face photograph. Biometric-adjacent personal data: present only when includeFace was requested. Never log it, never store it without a lawful basis.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "base64", "dataUrl", "byteLength"],
+      "properties": {
+        "format": { "$ref": "#/$defs/FaceFormat" },
+        "base64": { "type": "string", "description": "Standard (not URL-safe) padded base64." },
+        "dataUrl": { "type": "string" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "byteLength": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "FaydaRaw": {
+      "title": "FaydaRaw",
+      "description": "Undecoded data for forward compatibility. Contains personal data.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map"],
+      "properties": {
+        "map": {
+          "type": "object",
+          "description": "Every key/value pair as found, including keys this library does not model. Duplicate keys keep the first value (and are reported in issues).",
+          "additionalProperties": { "type": "string" }
+        },
+        "payload": { "type": "string", "description": "The full input text. Only present when includeRaw was requested, because it embeds the face." }
+      }
+    },
+    "FaydaMeta": {
+      "title": "FaydaMeta",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["library", "version"],
+      "description": "parsedAt and durationMs are always present on results; only serializeResult(result, { stable: true }) omits them.",
+      "properties": {
+        "library": { "const": "fayda-verify" },
+        "version": { "type": "string" },
+        "parsedAt": { "type": "string", "description": "Volatile: excluded by serializeResult(result, { stable: true })." },
+        "durationMs": { "type": "number", "minimum": 0, "description": "Volatile: excluded by serializeResult(result, { stable: true })." },
+        "attempts": { "type": "integer", "minimum": 0, "description": "Image decoding only: how many preprocessing variants were tried." }
+      }
+    },
+    "FaydaError": {
+      "title": "FaydaError",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/ErrorCode" },
+        "message": { "type": "string", "description": "Structural description. Never contains input data." }
+      }
+    }
+  }
+}
