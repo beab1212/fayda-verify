@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.test-build/
+packages/fayda-verify/schema/
+*.tgz
+coverage/
+.DS_Store
+
+# Real Fayda cards for private local testing. Never commit real card data, FANs or faces.
+testdata/ID/
+testdata/id/
+testdata/real/
+testdata/private/
+
+# Local example project (may be pointed at real cards)
+example/
+examples/
+
+# Generated at build time (bundled worker and the base64 WebAssembly decoder)
+packages/capture/src/generated/

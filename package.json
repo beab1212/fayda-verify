@@ -1,0 +1,34 @@
+{
+  "name": "fayda-verify-monorepo",
+  "private": true,
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/core",
+    "packages/scan",
+    "packages/capture",
+    "packages/fayda-verify"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build -w @fayda-verify/core && npm run build -w @fayda-verify/scan && npm run build -w @fayda-verify/capture && npm run build -w fayda-verify",
+    "test": "npm run build && npm test -w @fayda-verify/core && npm test -w @fayda-verify/scan && npm test -w @fayda-verify/capture && npm test -w fayda-verify",
+    "test:core": "npm run build -w @fayda-verify/core && npm test -w @fayda-verify/core",
+    "coverage": "npm run coverage -w @fayda-verify/core",
+    "fuzz": "npm run fuzz -w @fayda-verify/core",
+    "vectors": "node scripts/gen-vectors.mjs",
+    "vectors:check": "node scripts/gen-vectors.mjs --check",
+    "conformance": "node scripts/conformance.mjs",
+    "schema:types": "node scripts/schema-types.mjs",
+    "schema:check": "node scripts/schema-types.mjs --check",
+    "typecheck": "npm run typecheck --workspaces",
+    "test:e2e": "npm run build && npm run test:e2e -w @fayda-verify/capture",
+    "demo:capture": "npm run build && npm run demo -w @fayda-verify/capture"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.42",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "7.0.2"
+  }
+}
