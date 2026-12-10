@@ -1,0 +1,61 @@
+{
+  "name": "@fayda-verify/capture",
+  "version": "0.1.0",
+  "description": "Drop-in camera capture for Ethiopian Fayda ID cards: a web component that takes the photo automatically, and only after the card's QR code has been detected, decoded and checked on the device. Not affiliated with or endorsed by NIDP.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "./dist/esm/define.js",
+    "./dist/standalone/*.js"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/fayda-verify.git",
+    "directory": "packages/capture"
+  },
+  "keywords": ["fayda", "ethiopia", "national-id", "qr", "camera", "capture", "kyc", "web-component", "offline"],
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "default": "./dist/esm/index.js"
+    },
+    "./define": {
+      "types": "./dist/esm/define.d.ts",
+      "default": "./dist/esm/define.js"
+    },
+    "./standalone": "./dist/standalone/fayda-capture.js",
+    "./worker": "./dist/standalone/fayda-capture.worker.js",
+    "./package.json": "./package.json"
+  },
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "files": [
+    "dist/esm",
+    "dist/standalone",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "generate": "node ../../scripts/build-capture.mjs --generate-only",
+    "build": "node ../../scripts/clean.mjs dist && node ../../scripts/build-capture.mjs",
+    "typecheck": "npm run generate && tsc -p tsconfig.test.json --noEmit",
+    "pretest": "node ../../scripts/clean.mjs .test-build && npm run generate && tsc -p tsconfig.test.json",
+    "test": "node ../../scripts/run-tests.mjs .test-build/test",
+    "test:e2e": "node test/e2e/run.mjs",
+    "demo": "node demo/serve.mjs"
+  },
+  "dependencies": {
+    "@fayda-verify/core": "0.1.0",
+    "zxing-wasm": "3.1.8"
+  },
+  "devDependencies": {
+    "@fayda-verify/scan": "0.1.0",
+    "esbuild": "0.28.2",
+    "qrcode": "1.5.4",
+    "sharp": "0.35.5"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
