@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fayda Capture Playground</title>
+<style>
+  :root { --bg: #f6f6f5; --fg: #111113; --muted: #62646b; --card: #fff; --line: #e2e2e0; --code: #f1f1ef; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e0e10; --fg: #ededee; --muted: #9b9ca3; --card: #17171a; --line: #2a2a2e; --code: #1d1d21; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 28px; grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
+  header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
+  aside { display: grid; gap: 22px; position: sticky; top: 16px; }
+  fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
+  legend { padding: 0; margin-bottom: 10px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--code); }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; font: inherit; font-weight: 500; cursor: pointer; }
+  .seg button[aria-pressed='true'] { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+  .swatches { display: flex; gap: 8px; }
+  .swatch { inline-size: 28px; block-size: 28px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer; padding: 0; }
+  .swatch[aria-pressed='true'] { outline: 2px solid var(--fg); outline-offset: 2px; }
+  label.field { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 10px; color: var(--muted); }
+  input[type='color'] { inline-size: 36px; block-size: 28px; border: 1px solid var(--line); border-radius: 6px; padding: 0; background: none; }
+  input[type='text'], select { inline-size: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; }
+  input[type='range'] { inline-size: 100%; }
+  .color { display: flex; gap: 8px; align-items: center; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+  button.plain { border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 7px 12px; border-radius: 8px; font: inherit; font-weight: 500; cursor: pointer; }
+  .stage { display: grid; gap: 16px; justify-items: center; }
+  .device { inline-size: 100%; display: grid; place-items: center; padding: 28px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
+  fayda-capture { inline-size: 390px; block-size: 720px; aspect-ratio: auto; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 40px rgb(0 0 0 / 0.08); }
+  .device[data-size='wide'] fayda-capture { inline-size: 820px; block-size: 480px; max-inline-size: 100%; }
+  pre { margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--code); overflow: auto; font: 12.5px/1.55 ui-monospace, 'SF Mono', Menlo, monospace; }
+  .code { inline-size: 100%; display: grid; gap: 8px; }
+  .code .row { justify-content: space-between; }
+  .result { inline-size: 100%; display: grid; gap: 10px; }
+  .result img { max-inline-size: 320px; border-radius: 10px; border: 1px solid var(--line); }
+  .note { color: var(--muted); font-size: 13px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { position: static; } fayda-capture { inline-size: 100%; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Fayda Capture playground</h1>
+      <p>Set the colours and shape, try the scanner, and copy the code. The photo is taken only once the card’s QR code has been read.</p>
+    </div>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Preview size">
+        <button type="button" data-size="phone" aria-pressed="true">Phone</button>
+        <button type="button" data-size="wide" aria-pressed="false">Wide</button>
+      </div>
+      <button type="button" class="plain" id="modal">Full screen</button>
+    </div>
+  </header>
+
+  <aside>
+    <fieldset>
+      <legend>Mode</legend>
+      <div class="seg" role="group" aria-label="Mode" id="mode">
+        <button type="button" data-mode="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-mode="light" aria-pressed="false">Light</button>
+        <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Brand colour</legend>
+      <div class="swatches" id="presets"></div>
+      <label class="field">Accent <span class="color"><input type="color" id="accentPick"><input type="text" id="accent" placeholder="default" spellcheck="false"></span></label>
+      <label class="field">Text on accent <span class="color"><input type="text" id="onAccent" placeholder="automatic" spellcheck="false"></span></label>
+      <label class="field">Shutter <input type="text" id="shutter" placeholder="from accent" spellcheck="false"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Surfaces</legend>
+      <label class="field">Background <input type="text" id="background" placeholder="default" spellcheck="false"></label>
+      <label class="field">Surface <input type="text" id="surface" placeholder="default" spellcheck="false"></label>
+      <label class="field">Text <input type="text" id="text" placeholder="default" spellcheck="false"></label>
+      <label class="field">Progress bar <input type="text" id="progress" placeholder="text colour" spellcheck="false"></label>
+      <label class="field">Brackets <input type="text" id="frame" placeholder="#3f7de8" spellcheck="false"></label>
+      <label class="field">Detection <input type="text" id="highlight" placeholder="#3f7de8" spellcheck="false"></label>
+      <label class="field">Sample card <input type="text" id="card" placeholder="colour or gradient" spellcheck="false"></label>
+      <label class="field">Success <input type="text" id="success" placeholder="default" spellcheck="false"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Dark mode only</legend>
+      <label class="field">Accent <span class="color"><input type="color" id="darkAccentPick"><input type="text" id="dark-accent" placeholder="same as above" spellcheck="false"></span></label>
+      <label class="field">Background <input type="text" id="dark-background" placeholder="#000000" spellcheck="false"></label>
+      <label class="field">Surface <input type="text" id="dark-surface" placeholder="#1c1c1e" spellcheck="false"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Shape and type</legend>
+      <label class="field">Corner radius <input type="range" id="radius" min="0" max="32" value="16"></label>
+      <label class="field">Buttons
+        <select id="buttonRadius"><option value="">Rounded (10)</option><option value="4">Small (4)</option><option value="999">Capsule</option></select>
+      </label>
+      <label class="field">Font
+        <select id="font">
+          <option value="">System</option>
+          <option value="Georgia, 'Noto Serif Ethiopic', serif">Serif</option>
+          <option value="ui-rounded, 'SF Pro Rounded', system-ui, sans-serif">Rounded</option>
+          <option value="ui-monospace, Menlo, monospace">Mono</option>
+        </select>
+      </label>
+      <label class="field">Language
+        <select id="lang"><option value="en">English</option><option value="am">አማርኛ</option></select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Behaviour</legend>
+      <label class="check"><input type="checkbox" id="requireValid"> Require a valid signature</label>
+      <label class="check"><input type="checkbox" id="noReview"> Skip the review step</label>
+      <div class="row"><button type="button" class="plain" id="restart">Restart scanner</button><button type="button" class="plain" id="reset">Reset theme</button></div>
+      <p class="note" id="keyNote"></p>
+    </fieldset>
+  </aside>
+
+  <div class="stage">
+    <div class="device" data-size="phone" id="device"><fayda-capture id="cap"></fayda-capture></div>
+
+    <div class="code">
+      <div class="row"><strong>Your theme</strong><div class="row"><div class="seg" role="group" aria-label="Code style" id="codeStyle"><button type="button" data-style="js" aria-pressed="true">JavaScript</button><button type="button" data-style="css" aria-pressed="false">CSS</button></div><button type="button" class="plain" id="copy">Copy</button></div></div>
+      <pre id="code"></pre>
+    </div>
+
+    <div class="result" id="out" hidden>
+      <strong>Last capture</strong>
+      <img id="shot" alt="The captured frame">
+      <p class="note" id="summary"></p>
+      <pre id="json"></pre>
+    </div>
+  </div>
+</main>
+<script type="module" src="/demo.js"></script>
+</body>
+</html>
