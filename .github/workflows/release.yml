@@ -1,0 +1,43 @@
+name: release
+
+# Publishes all three packages with npm provenance (Sigstore-signed build attestations) when a
+# version tag is pushed. Configure an npm automation token as the NPM_TOKEN secret, or switch to
+# npm trusted publishing for this repository and drop the token.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # required for --provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run conformance
+      - run: node scripts/check-pack.mjs
+      - run: node scripts/check-release-tag.mjs "${GITHUB_REF_NAME}"
+      - run: npm publish --provenance --access public -w @fayda-verify/core
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm publish --provenance --access public -w @fayda-verify/scan
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm publish --provenance --access public -w @fayda-verify/capture
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm publish --provenance --access public -w fayda-verify
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
