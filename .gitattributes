@@ -1,0 +1,11 @@
+# Keep text files LF on every platform. The schema and vector checks compare generated files byte
+# for byte, so a CRLF checkout (the Windows default) would report false drift.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.pdf binary
+*.wasm binary
+*.mjpeg binary
