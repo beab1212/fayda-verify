@@ -17,13 +17,15 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const generateOnly = process.argv.includes('--generate-only');
 const pkgDir = process.cwd();
 const require = createRequire(join(pkgDir, 'package.json'));
 const TARGET = ['es2022'];
 
-const zxing = await import(require.resolve('zxing-wasm/reader'));
+// import() takes a URL, not a path: a Windows path such as D:\... would be read as scheme "d:".
+const zxing = await import(pathToFileURL(require.resolve('zxing-wasm/reader')).href);
 const wasm = readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm'));
 const sha256 = createHash('sha256').update(wasm).digest('hex');
 if (sha256 !== zxing.ZXING_WASM_SHA256) {
