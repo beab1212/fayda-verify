@@ -29,6 +29,7 @@ A valid signature means the payload came from the holder of a trusted key and is
 | **Parser differentials and ambiguity** | Field nulled, or `UNSUPPORTED_VERSION` | Duplicate keys are never resolved silently. Data from an unmodelled version is never interpreted. |
 | **Decompression bombs** (MOSIP formats) | `INPUT_TOO_LARGE` | Inflate is capped at 64 KiB and a 50:1 ratio; trailing data is rejected. |
 | **Oversized input and images** | `INPUT_TOO_LARGE` | Payload length is capped before any work. Image uploads are capped in bytes (default 25 MiB) and pixels (100 Mpx), and the decoder's long edge at 4500 px. Adapters stream uploads with a size limit. |
+| **Hostile PDFs** | `PDF_NOT_ALLOWED` by default | PDF parsing is opt-in (`allowPdf: true`). Until then a PDF is recognised by its header and rejected before pdf.js is loaded. When on, pdf.js runs with eval, font loading and every network-capable feature disabled, over at most `maxPdfPages` pages. |
 | **ReDoS** | Not possible | Every regular expression is anchored and linear-time, and runs on length-capped input. Fuzzing asserts a per-input time bound. |
 | **Crash or hang on hostile input** | `NOT_FAYDA` and friends | A 300,000-input fuzz run asserts that parsing and verification never throw and never exceed 50 ms per input. |
 | **Personal data leaking into logs** | Not from this library | No logging anywhere. Error messages are fixed structural strings. `redact()` gives a log-safe view, and predicate mode returns no personal data at all. |
@@ -42,5 +43,6 @@ A valid signature means the payload came from the holder of a trusted key and is
 - Behind an HTTP endpoint, use predicate mode (`checkFayda`, or `mode: 'predicate'` in the adapters).
 - Log `redact(result)`, never the result.
 - Leave `includeFace` and `includeRaw` off unless a person must see the face.
+- Leave `allowPdf` off unless you must accept the eFayda PDF.
 - Treat a `null` predicate as "not satisfied".
 - Pair the check with a face comparison against the presenter wherever identity matters.
