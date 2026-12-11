@@ -21,7 +21,8 @@ import { FaydaVerifier, redact } from 'fayda-verify';
 // At boot: pin the issuer key your security team verified out of band. A bad key fails here.
 const pinned = { key: readFileSync('/etc/kyc/nidp-fayda-v4.pem', 'utf8'), versions: [4], label: 'nidp-v4-2026-12' };
 // The face is requested because a reviewer compares it with the customer in step 4.
-const verifier = new FaydaVerifier({ publicKeys: [pinned], acceptVersions: [4], includeFace: true });
+// allowPdf accepts the eFayda PDF as well as photos (needs `npm install pdfjs-dist`).
+const verifier = new FaydaVerifier({ publicKeys: [pinned], acceptVersions: [4], includeFace: true, allowPdf: true });
 
 export async function onboard(upload, application) {
   const result = await verifier.scan(upload);                 // photo, scan or eFayda PDF

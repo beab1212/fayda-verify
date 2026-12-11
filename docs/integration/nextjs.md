@@ -17,10 +17,10 @@ export const POST = faydaRouteHandler({
 
 The handler accepts:
 
-- `multipart/form-data` with the card photo or PDF in field `card`, or QR text in field `payload`
+- `multipart/form-data` with the card photo in field `card` (or the PDF, with `allowPdf: true`), or QR text in field `payload`
 - `application/json` such as `{ "payload": "<QR text>" }`
 
-It responds with `{ signatureValid, isOver18, genderMatches, fanMatchesExpected, code }`, status 200 when verified, 422 when not, and 413 when the upload is too large. Responses carry `cache-control: no-store`.
+It responds with `{ signatureValid, isOver18, genderMatches, fanMatchesExpected, code }`, status 200 when verified, 422 when not, 413 when the upload is too large, and 415 for a PDF unless `allowPdf` is on. Responses carry `cache-control: no-store`.
 
 Client side:
 

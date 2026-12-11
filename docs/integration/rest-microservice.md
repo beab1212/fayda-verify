@@ -53,7 +53,7 @@ Already-decoded QR text can be sent as a `payload` form field instead of `card`.
 ## Operating it
 
 - **One trust configuration.** Rotate the pinned key by changing `FAYDA_KEY_PATH` and `FAYDA_KEY_LABEL`. Responses report `keyLabel`, so you can watch callers move to the new key.
-- **Status codes:** 200 verified, 422 not verified (the body says why), 413 upload too large.
+- **Status codes:** 200 verified, 422 not verified (the body says why), 413 upload too large, 415 a PDF while `allowPdf` is off.
 - **Logging:** Fastify's request logger does not log bodies by default. Keep it that way. Log `redact()` output only.
 - **Scaling:** verification of QR text is CPU-light (one RSA verify). Image scanning is heavier, often hundreds of milliseconds on large photos, so size the service for your photo volume.
 - **No outbound network access** is needed. You can run the service with egress blocked.

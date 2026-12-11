@@ -35,14 +35,14 @@ The field is called `signatureValid`, never `isValid` or `verified`, so that cod
 | Package | What it is | Runtime dependencies |
 |---|---|---|
 | [`@fayda-verify/core`](packages/core) | Parse, verify, redact, predicates. Node, Bun, Deno, browsers. | **none** |
-| [`@fayda-verify/scan`](packages/scan) | Image and PDF input: finds and decodes the QR with zxing-cpp (WebAssembly), loaded from local disk | `zxing-wasm`, `sharp`; optional `pdfjs-dist` for PDFs |
+| [`@fayda-verify/scan`](packages/scan) | Image input, and PDF input when you turn it on: finds and decodes the QR with zxing-cpp (WebAssembly), loaded from local disk | `zxing-wasm`, `sharp`; optional `pdfjs-dist` for PDFs |
 | [`@fayda-verify/capture`](packages/capture) | Browser camera component: photographs the card automatically, only once its QR code has been read | `@fayda-verify/core`, `zxing-wasm` (decoder embedded) |
 | [`fayda-verify`](packages/fayda-verify) | Everything above except the capture component, plus the CLI and Express, Fastify and Next.js adapters | core and scan, `busboy` |
 
 ```sh
 npm install fayda-verify          # everything
 npm install @fayda-verify/core    # just the zero-dependency verifier (you already have the QR text)
-npm install pdfjs-dist            # only if you scan eFayda PDFs
+npm install pdfjs-dist            # only if you scan eFayda PDFs (with allowPdf: true)
 npm install @fayda-verify/capture # browser camera capture: captureFaydaCard() or <fayda-capture>
 ```
 
@@ -61,9 +61,11 @@ const parsed = parseFayda(qrText);
 // Layer 2: parse and verify (node:crypto, synchronous). The 90% entry point when you have QR text.
 const result = verifyFayda(qrText);
 
-// Layer 3: photo, scan or PDF of the card (Buffer, file path or data: URL).
+// Layer 3: photo or scan of the card (Buffer, file path or data: URL).
 const scanned = await scanFayda(uploadBuffer);
 ```
+
+**PDFs are off by default.** A PDF comes back as `PDF_NOT_ALLOWED`, and no PDF parser runs. To accept the eFayda PDF, install `pdfjs-dist` and set `allowPdf: true` (on `scanFayda`, `FaydaVerifier` or an adapter; `--pdf` in the CLI). pdf.js then runs with eval, fonts and network features disabled, and reads at most `maxPdfPages` pages (default 4).
 
 `verifyFayda` also accepts the QR's raw bytes as a `Uint8Array`. Prefer that when your scanner exposes them: the signed bytes are then exactly the bytes in the symbol. In browsers, use `verifyFaydaAsync` (WebCrypto); it has identical semantics.
 
@@ -133,6 +135,7 @@ Every entry point returns the same shape. The JSON Schema ships in the package a
 | `NOT_FAYDA` | The input is not a Fayda credential | It is likely the wrong side of the card, or a different document. |
 | `UNSUPPORTED_VERSION` | A payload version this software does not accept | Update the software, or use another verification channel. |
 | `INPUT_TOO_LARGE` | Larger than any genuine credential or allowed upload | Send only the card photo, PDF or QR text. |
+| `PDF_NOT_ALLOWED` | A PDF was given, and `allowPdf` is off | Send a photo of the side of the card with the QR code instead. |
 
 `signature.reason` explains a `false` signatureValid: `SIGNATURE_MISSING`, `MALFORMED_JWS`, `MALFORMED_SIGNATURE`, `UNSUPPORTED_ALGORITHM`, `UNSUPPORTED_VERSION`, `NO_TRUSTED_KEY` or `INVALID_SIGNATURE`. These enums are stable: new members may be added, but none is ever renamed or removed. See [docs/errors.md](docs/errors.md).
 
@@ -165,7 +168,7 @@ For Python, Go, PHP and Java services, run the CLI as a subprocess: JSON on stdo
 
 ```sh
 npx fayda-verify ./card.jpg --json --no-face
-npx fayda-verify ./efayda.pdf --predicate --expect-fan 1234567890123456
+npx fayda-verify ./efayda.pdf --pdf --predicate --expect-fan 1234567890123456
 echo -n "$QR_TEXT" | npx fayda-verify - --payload --json --key ./nidp-v4.pem
 ```
 
@@ -175,7 +178,7 @@ echo -n "$QR_TEXT" | npx fayda-verify - --payload --json --key ./nidp-v4.pem
 | 1 | Parsed, but the signature is not valid or the version is unsupported |
 | 2 | Not a Fayda credential |
 | 3 | Usage error (bad arguments, unreadable key file, missing input) |
-| 4 | Could not read the input (no QR code, unreadable QR code, too large) |
+| 4 | Could not read the input (no QR code, unreadable QR code, too large, a PDF without `--pdf`) |
 
 ```python
 import json, subprocess
@@ -197,13 +200,14 @@ app.post('/kyc/fayda', faydaExpress({ mode: 'predicate' }), (req, res) => res.js
 import { faydaFastify } from 'fayda-verify/fastify';
 await app.register(faydaFastify, { mode: 'predicate' });
 
-// Next.js App Router: app/api/fayda/route.ts. Responds 200 when verified, 422 when not, 413 when too large.
+// Next.js App Router: app/api/fayda/route.ts. Responds 200 when verified, 422 when not, 413 when too large,
+// 415 for a PDF unless allowPdf is on.
 import { faydaRouteHandler } from 'fayda-verify/next';
 export const runtime = 'nodejs';
 export const POST = faydaRouteHandler(); // predicate mode by default
 ```
 
-The adapters accept `multipart/form-data` with the card photo or PDF in field `card`, or already-decoded QR text in field `payload`. Uploads are streamed with a size limit (`maxFileSize`, default 10 MiB). Recipes: [docs/integration/](docs/integration/).
+The adapters accept `multipart/form-data` with the card photo in field `card` (or the PDF, with `allowPdf: true`), or already-decoded QR text in field `payload`. Uploads are streamed with a size limit (`maxFileSize`, default 10 MiB). Recipes: [docs/integration/](docs/integration/).
 
 ## Privacy and data minimisation
 

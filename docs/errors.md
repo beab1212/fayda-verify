@@ -13,6 +13,7 @@ Show the "Tell the person" text to the person holding the card. The hints are al
 | `NOT_FAYDA` | The input decoded but is not a Fayda credential: another QR, the wrong card side, text without the Fayda structure, or an empty name | "This is not a Fayda credential. It is likely the wrong side of the card or a different document." | Also returned for a payload whose `:SIGN:` part was stripped. |
 | `UNSUPPORTED_VERSION` | The payload declares a version that is not accepted, or no valid version | "This card's format is not supported by this software. Please use another verification channel." | Fields are deliberately not interpreted; `raw.map` holds the raw pairs. Check `acceptVersions`, and update the library. |
 | `INPUT_TOO_LARGE` | Over the payload cap (4296 characters), the upload or image cap, or a compressed payload that expands too far | "Send only a photo of the card, the eFayda PDF or the QR text." | Never a genuine credential. |
+| `PDF_NOT_ALLOWED` | A PDF was given to the scanner, and `allowPdf` is off (the default) | "PDF files are not accepted here. Send a photo of the side of the card with the QR code." | Nothing was parsed. Set `allowPdf: true` (CLI: `--pdf`) and install `pdfjs-dist` to accept the eFayda PDF. Adapters answer 415. |
 
 ## `signature.reason`: why `signatureValid` is false
 
