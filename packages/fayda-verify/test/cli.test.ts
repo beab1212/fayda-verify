@@ -25,6 +25,7 @@ before(async () => {
   writeFileSync(join(dir, 'v5.txt'), vectorText('v5-unsupported'));
   writeFileSync(join(dir, 'other.jpg'), await cardPng('https://example.invalid/not-fayda'));
   writeFileSync(join(dir, 'blank.txt'), 'hello');
+  writeFileSync(join(dir, 'corrupt.pdf'), '%PDF-1.4\nthis is not really a pdf\n%%EOF\n');
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -81,6 +82,16 @@ test('exit 4: no QR code in the image', () => {
   const r = cli([join(ROOT, 'testdata/fixtures/face-a.png'), '--json']);
   assert.equal(r.code, 4);
   assert.equal(JSON.parse(r.out).error.code, 'NO_QR_FOUND');
+});
+
+test('exit 4: a PDF without --pdf is PDF_NOT_ALLOWED; --pdf hands it to the PDF reader', () => {
+  const off = cli([join(dir, 'corrupt.pdf'), '--json']);
+  assert.equal(off.code, 4);
+  assert.equal(JSON.parse(off.out).error.code, 'PDF_NOT_ALLOWED');
+  assert.match(cli([join(dir, 'corrupt.pdf')]).out, /add --pdf/);
+  const on = cli([join(dir, 'corrupt.pdf'), '--json', '--pdf']);
+  assert.equal(on.code, 4);
+  assert.equal(JSON.parse(on.out).error.code, 'NO_QR_FOUND');
 });
 
 test('stdin input, for image bytes and for payload text', () => {

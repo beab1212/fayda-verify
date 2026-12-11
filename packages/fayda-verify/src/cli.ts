@@ -5,7 +5,7 @@
 //   1  parsed, but the signature is not valid, or the version is unsupported
 //   2  not a Fayda credential (NOT_FAYDA)
 //   3  usage error (bad arguments, unreadable key file, missing input file)
-//   4  could not read the input (NO_QR_FOUND, QR_UNREADABLE, INPUT_TOO_LARGE)
+//   4  could not read the input (NO_QR_FOUND, QR_UNREADABLE, INPUT_TOO_LARGE, PDF_NOT_ALLOWED)
 
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -41,6 +41,7 @@ Output
 
 Input
   --payload              the input is QR text (file or "-"), not an image or PDF
+  --pdf                  scan PDF input (off by default; needs the pdfjs-dist package)
 
 Trust
   --key <file.pem>       trust this public key (repeatable); replaces the bundled keys
@@ -50,7 +51,8 @@ Trust
 
   --help, --version
 
-Exit codes: 0 verified, 1 invalid/unsupported signature, 2 not Fayda, 3 usage, 4 unreadable input.
+Exit codes: 0 verified, 1 invalid/unsupported signature, 2 not Fayda, 3 usage, 4 unreadable input
+(including a PDF without --pdf).
 A valid signature does NOT prove the card is current or that the presenter is its subject.
 Not affiliated with or endorsed by NIDP.
 `;
@@ -64,7 +66,7 @@ export interface Io {
 function exitFor(r: FaydaResult, verified: boolean): number {
   const code = r.error?.code;
   if (code === 'NOT_FAYDA') return EXIT.NOT_FAYDA;
-  if (code === 'NO_QR_FOUND' || code === 'QR_UNREADABLE' || code === 'INPUT_TOO_LARGE') return EXIT.UNREADABLE;
+  if (code === 'NO_QR_FOUND' || code === 'QR_UNREADABLE' || code === 'INPUT_TOO_LARGE' || code === 'PDF_NOT_ALLOWED') return EXIT.UNREADABLE;
   if (code === 'UNSUPPORTED_VERSION') return EXIT.INVALID;
   if (!verified) return EXIT.VERIFIED;
   return r.signature.signatureValid ? EXIT.VERIFIED : EXIT.INVALID;
@@ -74,6 +76,7 @@ function human(r: FaydaResult, verified: boolean): string {
   const lines: string[] = [];
   if (r.error) {
     lines.push(`Result:    ${r.error.code}`);
+    if (r.error.code === 'PDF_NOT_ALLOWED') lines.push('Hint:      add --pdf to scan PDF input');
   } else if (!verified) {
     lines.push('Result:    PARSED (signature not checked)');
   } else {
@@ -109,6 +112,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
         'no-face': { type: 'boolean' },
         raw: { type: 'boolean' },
         payload: { type: 'boolean' },
+        pdf: { type: 'boolean' },
         key: { type: 'string', multiple: true },
         'bundled-keys': { type: 'boolean' },
         'accept-versions': { type: 'string' },
@@ -166,6 +170,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
       ...(acceptVersions ? { acceptVersions } : {}),
       includeFace: v.face === true && !v.predicate && !v.redact,
       includeRaw: v.raw === true && !v.predicate && !v.redact,
+      allowPdf: v.pdf === true,
       verify,
     });
 
