@@ -5,7 +5,7 @@
 //   export const runtime = 'nodejs'; // image decoding needs Node, not the Edge runtime
 //   export const POST = faydaRouteHandler({ mode: 'predicate' });
 //
-// Accepts multipart/form-data (field `card` = image/PDF, or `payload` = QR text) or JSON
+// Accepts multipart/form-data (field `card` = image, or PDF with allowPdf, or `payload` = QR text) or JSON
 // `{ "payload": "..." }`. Expectations for predicate mode come from the `expect` option, e.g. from
 // headers or the session; never trust the client to say what it expects of its own card.
 
@@ -22,7 +22,8 @@ export interface FaydaRouteOptions extends AdapterOptions {
 /**
  * Creates a `POST` handler. Default mode is `predicate`, because the output is sent to the client:
  * no personal data leaves the server unless you choose `mode: 'result'`.
- * Responds 200 when the signature is valid, 422 when not, 413 when the upload is too large.
+ * Responds 200 when the signature is valid, 422 when not, 413 when the upload is too large, 415 for
+ * a PDF unless `allowPdf` is on.
  */
 export function faydaRouteHandler(opts?: FaydaRouteOptions): (req: Request) => Promise<Response> {
   const a = resolveAdapter(opts, 'predicate');

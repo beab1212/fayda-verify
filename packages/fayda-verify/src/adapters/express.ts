@@ -1,6 +1,7 @@
-// Express middleware. Accepts multipart/form-data with a card photo/PDF (field `card`) or decoded QR
-// text (field `payload`), verifies it, and attaches the outcome as `req.fayda`. It never sends a
-// response itself; your handler decides. Works with Express 4 and 5 (and any connect-style stack).
+// Express middleware. Accepts multipart/form-data with a card photo (field `card`; also a PDF with
+// allowPdf) or decoded QR text (field `payload`), verifies it, and attaches the outcome as
+// `req.fayda`. It never sends a response itself; your handler decides. Works with Express 4 and 5
+// (and any connect-style stack).
 //
 //   import { faydaExpress } from 'fayda-verify/express';
 //   app.post('/kyc/fayda', faydaExpress({ mode: 'predicate' }), (req, res) => {

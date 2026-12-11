@@ -1,5 +1,6 @@
-// Fastify plugin. Registers a multipart/form-data body parser that verifies the uploaded card
-// photo/PDF (field `card`) or QR text (field `payload`) and decorates the request with `fayda`.
+// Fastify plugin. Registers a multipart/form-data body parser that verifies the uploaded card photo
+// (field `card`; also a PDF with allowPdf) or QR text (field `payload`) and decorates the request
+// with `fayda`.
 //
 //   import { faydaFastify } from 'fayda-verify/fastify';
 //   await app.register(faydaFastify, { mode: 'predicate' });

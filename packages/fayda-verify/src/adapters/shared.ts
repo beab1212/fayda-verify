@@ -25,7 +25,7 @@ export type AdapterMode = 'predicate' | 'redacted' | 'result';
 export type AdapterOutput = FaydaPredicates | RedactedResult | FaydaResult;
 
 export interface AdapterOptions extends ScanOptions {
-  /** Multipart field carrying the card photo or PDF. Default `card`. */
+  /** Multipart field carrying the card photo (or PDF, with `allowPdf: true`). Default `card`. */
   fileField?: string;
   /** Multipart (or JSON) field carrying already-decoded QR text. Default `payload`. */
   payloadField?: string;
@@ -125,10 +125,14 @@ export async function handleUpload(
   return result;
 }
 
-/** HTTP status for a predicate/redacted/full output: 200 when verified, 422 otherwise, 413 when too large. */
+/**
+ * HTTP status for a predicate/redacted/full output: 200 when verified, 422 otherwise, 413 when too
+ * large, 415 for a PDF when `allowPdf` is off.
+ */
 export function statusFor(out: AdapterOutput): number {
   const code = 'code' in out ? out.code : 'error' in out ? out.error?.code ?? out.signature.reason : null;
   if (code === 'INPUT_TOO_LARGE') return 413;
+  if (code === 'PDF_NOT_ALLOWED') return 415;
   const valid = 'signatureValid' in out ? out.signatureValid : out.signature.signatureValid;
   return valid ? 200 : 422;
 }

@@ -139,6 +139,16 @@ test('next: route handler defaults to predicate mode and maps status codes', asy
   assert.equal((await json(garbage)).code, 'NO_QR_FOUND');
 });
 
+test('next: a PDF upload is PDF_NOT_ALLOWED (415) by default, and reaches the PDF reader with allowPdf', async () => {
+  const pdf = () => form({ card: new Blob([Buffer.from('%PDF-1.4\nthis is not really a pdf\n%%EOF\n')]) });
+  const off = await faydaRouteHandler({ publicKeys: TEST_KEY_A })(new Request('http://x/api/fayda', { method: 'POST', body: pdf() }));
+  assert.equal(off.status, 415);
+  assert.equal((await json(off)).code, 'PDF_NOT_ALLOWED');
+  const on = await faydaRouteHandler({ publicKeys: TEST_KEY_A, allowPdf: true })(new Request('http://x/api/fayda', { method: 'POST', body: pdf() }));
+  assert.equal(on.status, 422);
+  assert.equal((await json(on)).code, 'NO_QR_FOUND', 'parsed as a PDF, which holds no QR code');
+});
+
 test('a shared, pre-configured verifier can be passed to adapters', async () => {
   const verifier = new FaydaVerifier({ publicKeys: TEST_KEY_A, acceptVersions: [4] });
   const POST = faydaRouteHandler({ verifier });
