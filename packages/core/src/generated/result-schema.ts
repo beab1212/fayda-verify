@@ -56,7 +56,8 @@ export type FaceFormat = 'webp' | 'jpeg' | 'jp2' | 'avif' | 'png';
  * This interface was referenced by `FaydaResultJson`'s JSON-Schema
  * via the `definition` "ErrorCode".
  */
-export type ErrorCode = 'NO_QR_FOUND' | 'QR_UNREADABLE' | 'NOT_FAYDA' | 'UNSUPPORTED_VERSION' | 'INPUT_TOO_LARGE';
+export type ErrorCode =
+  'NO_QR_FOUND' | 'QR_UNREADABLE' | 'NOT_FAYDA' | 'UNSUPPORTED_VERSION' | 'INPUT_TOO_LARGE' | 'PDF_NOT_ALLOWED';
 
 /**
  * JSON form of a fayda-verify result (contract version 1). This is what serializeResult() and the CLI emit. The in-memory FaydaResult additionally carries face.bytes as a Uint8Array, which has no JSON representation and is omitted here. Enum members are stable: they may be added to, never renamed or removed.

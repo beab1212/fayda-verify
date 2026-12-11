@@ -50,6 +50,7 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   NOT_FAYDA: 'input does not have the structure of any enabled credential format',
   UNSUPPORTED_VERSION: 'the payload version is not accepted',
   INPUT_TOO_LARGE: 'input exceeds the maximum accepted size',
+  PDF_NOT_ALLOWED: 'PDF input is disabled; set allowPdf: true to scan PDFs',
 };
 
 /**

@@ -7,6 +7,7 @@ export const ERROR_CODES: readonly ErrorCode[] = Object.freeze([
   'NOT_FAYDA',
   'UNSUPPORTED_VERSION',
   'INPUT_TOO_LARGE',
+  'PDF_NOT_ALLOWED',
 ]);
 
 /** Every {@link VerifyReason}, in a stable order. Reasons are never renamed or removed. */
@@ -30,6 +31,7 @@ export const ERROR_HINTS: Readonly<Record<ErrorCode, string>> = Object.freeze({
   NOT_FAYDA: 'This is not a Fayda credential. It is likely the wrong side of the card or a different document.',
   UNSUPPORTED_VERSION: 'This Fayda credential uses a format version this software does not accept. Update the software or use another verification channel.',
   INPUT_TOO_LARGE: 'The input is larger than any genuine Fayda credential. Provide only the card photo, PDF or QR text.',
+  PDF_NOT_ALLOWED: 'PDF files are not accepted here. Send a photo of the side of the card with the QR code instead.',
 });
 
 /** Operator-facing explanations for each verification reason. Never contain input data. */

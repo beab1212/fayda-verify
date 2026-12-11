@@ -172,7 +172,7 @@ test('a FaydaResult can be re-verified only if it carries its raw payload', () =
 });
 
 test('error taxonomy: every code and reason has a hint', () => {
-  assert.deepEqual([...ERROR_CODES], ['NO_QR_FOUND', 'QR_UNREADABLE', 'NOT_FAYDA', 'UNSUPPORTED_VERSION', 'INPUT_TOO_LARGE']);
+  assert.deepEqual([...ERROR_CODES], ['NO_QR_FOUND', 'QR_UNREADABLE', 'NOT_FAYDA', 'UNSUPPORTED_VERSION', 'INPUT_TOO_LARGE', 'PDF_NOT_ALLOWED']);
   for (const c of ERROR_CODES) assert.ok(ERROR_HINTS[c].length > 10);
   for (const r of VERIFY_REASONS) assert.ok(VERIFY_REASON_HINTS[r].length > 10);
   const schemaCodes = (RESULT_SCHEMA['$defs'] as Record<string, { enum: string[] }>)['ErrorCode']!.enum;
