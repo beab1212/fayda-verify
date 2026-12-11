@@ -46,7 +46,7 @@ npm install pdfjs-dist            # only if you scan eFayda PDFs
 npm install @fayda-verify/capture # browser camera capture: captureFaydaCard() or <fayda-capture>
 ```
 
-Requirements: Node.js 20 or newer (ESM or CommonJS), Bun, or Deno. The core also runs in browsers through `verifyFaydaAsync`. PDF scanning from CommonJS needs Node 20.19 or newer, because pdf.js is ESM-only.
+Requirements: Node.js 22 or newer (ESM or CommonJS), Bun, or Deno. The core also runs in browsers through `verifyFaydaAsync`. PDF scanning needs Node 22.13 or newer, the minimum of pdf.js.
 
 ## Usage
 

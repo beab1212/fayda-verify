@@ -14,9 +14,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # Node 20 is end-of-life (April 2026) and pdf.js needs Node >= 22.13. macOS runs one version
+      # only: hosted macOS runners are scarce and a full row there mostly queues.
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [20, 22, 24]
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 24]
+        include:
+          - os: macos-latest
+            node: 24
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

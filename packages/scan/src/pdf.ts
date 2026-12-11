@@ -17,7 +17,7 @@ async function loadPdfJs(): Promise<PdfJs> {
     return await import('pdfjs-dist/legacy/build/pdf.mjs');
   } catch {
     throw new FaydaUsageError(
-      'PDF input needs the optional peer dependency pdfjs-dist (npm install pdfjs-dist); from CommonJS it also needs Node >= 20.19',
+      'PDF input needs the optional peer dependency pdfjs-dist (npm install pdfjs-dist), which needs Node >= 22.13',
     );
   }
 }

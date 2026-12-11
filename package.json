@@ -9,7 +9,7 @@
     "packages/fayda-verify"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "npm run build -w @fayda-verify/core && npm run build -w @fayda-verify/scan && npm run build -w @fayda-verify/capture && npm run build -w fayda-verify",

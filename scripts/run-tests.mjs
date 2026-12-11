@@ -1,5 +1,5 @@
 // Runs every compiled *.test.js under a directory with the built-in node:test runner.
-// Works on Node 20 (which has no glob support in `node --test`).
+// Passes an explicit file list, so it does not depend on shell or `node --test` glob expansion.
 //   run-tests.mjs <dir> [--coverage] [--only <substring>] [--env KEY=VALUE]
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';

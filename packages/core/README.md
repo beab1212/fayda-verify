@@ -1,6 +1,6 @@
 # @fayda-verify/core
 
-Zero-dependency, offline parser and signature verifier for Ethiopian Fayda national ID QR credentials. Runs in Node 20+, Bun, Deno and browsers (via `verifyFaydaAsync`). **Not affiliated with or endorsed by NIDP.**
+Zero-dependency, offline parser and signature verifier for Ethiopian Fayda national ID QR credentials. Runs in Node 22+, Bun, Deno and browsers (via `verifyFaydaAsync`). **Not affiliated with or endorsed by NIDP.**
 
 ```js
 import { verifyFayda } from '@fayda-verify/core';
