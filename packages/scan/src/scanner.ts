@@ -19,7 +19,12 @@ export interface ScanOptions extends VerifyOptions {
   verify?: boolean;
   /** Maximum encoded input size in bytes. Default 25 MiB. */
   maxInputBytes?: number;
-  /** Maximum number of PDF pages examined. Default 4. */
+  /**
+   * Scan PDFs (such as the eFayda PDF). Off by default: a PDF then comes back as `PDF_NOT_ALLOWED`
+   * without pdf.js being loaded. Turning it on needs the optional peer dependency `pdfjs-dist`.
+   */
+  allowPdf?: boolean;
+  /** Maximum number of PDF pages examined when `allowPdf` is on. Default 4. */
   maxPdfPages?: number;
 }
 
@@ -28,6 +33,7 @@ export type ScanInput = Uint8Array | string;
 
 interface Limits {
   verify: boolean;
+  allowPdf: boolean;
   maxInputBytes: number;
   maxPdfPages: number;
 }
@@ -40,9 +46,12 @@ function resolveLimits(opts: ScanOptions | undefined): Limits {
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > max) throw new FaydaUsageError(`option ${name} must be an integer between 1 and ${max}`);
     return v;
   };
-  if (o['verify'] !== undefined && typeof o['verify'] !== 'boolean') throw new FaydaUsageError('option verify must be a boolean');
+  for (const name of ['verify', 'allowPdf']) {
+    if (o[name] !== undefined && typeof o[name] !== 'boolean') throw new FaydaUsageError(`option ${name} must be a boolean`);
+  }
   return {
     verify: o['verify'] !== false,
+    allowPdf: o['allowPdf'] === true,
     maxInputBytes: int('maxInputBytes', DEFAULT_MAX_INPUT_BYTES, 256 * 1024 * 1024),
     maxPdfPages: int('maxPdfPages', DEFAULT_MAX_PDF_PAGES, 50),
   };
@@ -143,6 +152,7 @@ export class FaydaVerifier extends CoreVerifier {
 
   /**
    * Finds the Fayda QR code in an image or PDF, decodes it offline and (by default) verifies it.
+   * PDFs are scanned only with `allowPdf: true`; otherwise they return `PDF_NOT_ALLOWED`.
    * Never throws for bad images; throws {@link FaydaUsageError} for a missing file or bad options.
    * `result.meta.attempts` counts decoder attempts, to help tune capture UX.
    *
@@ -159,6 +169,8 @@ export class FaydaVerifier extends CoreVerifier {
     let decodedAnything = false;
 
     if (isPdf(loaded.bytes)) {
+      // Checked before pdf.js is loaded: with PDFs off, a PDF never reaches a PDF parser.
+      if (!this.#limits.allowPdf) return withAttempts(createErrorResult('PDF_NOT_ALLOWED', undefined, started), 0);
       for await (const raster of pdfRasters(loaded.bytes, this.#limits.maxPdfPages)) {
         decodedAnything = true;
         payload = await ladder(await fromRgba(raster), isFayda, seen);

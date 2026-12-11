@@ -9,6 +9,7 @@ import { faceAsJpeg, FaydaVerifier, scanFayda, verifyFaydaImage } from '../src/i
 import { card, DEGRADATIONS, pdfBlank, pdfWithImageQr, pdfWithVectorQr, qrPng, TEST_KEY_A } from './cards.js';
 
 const opts = { publicKeys: TEST_KEY_A };
+const pdfOpts = { ...opts, allowPdf: true };
 let fetchCalls = 0;
 
 before(() => {
@@ -110,6 +111,7 @@ test('programmer errors throw FaydaUsageError', async () => {
   await assert.rejects(scanFayda('data:image/png;base64,@@@', opts), FaydaUsageError);
   assert.throws(() => new FaydaVerifier({ maxInputBytes: 0 }), FaydaUsageError);
   assert.throws(() => new FaydaVerifier({ verify: 'yes' as never }), FaydaUsageError);
+  assert.throws(() => new FaydaVerifier({ allowPdf: 1 as never }), FaydaUsageError);
 });
 
 test('verify: false parses without checking the signature', async () => {
@@ -118,21 +120,31 @@ test('verify: false parses without checking the signature', async () => {
   assert.equal(r.signature.checked, false);
 });
 
+test('PDFs are off by default: PDF_NOT_ALLOWED before any PDF parsing', async () => {
+  for (const pdf of [pdfWithImageQr(), Buffer.from('%PDF-1.4\nthis is not really a pdf\n%%EOF\n')]) {
+    const r = await scanFayda(pdf, opts);
+    assert.equal(r.error?.code, 'PDF_NOT_ALLOWED');
+    assert.equal(r.meta.attempts, 0);
+  }
+  assert.equal((await scanFayda(pdfWithImageQr(), { ...opts, allowPdf: false })).error?.code, 'PDF_NOT_ALLOWED');
+  assert.equal((await scanFayda(await card(), opts)).signature.signatureValid, true, 'images are unaffected');
+});
+
 test('PDF with the QR as an embedded image', async () => {
-  const r = await scanFayda(pdfWithImageQr(), opts);
+  const r = await scanFayda(pdfWithImageQr(), pdfOpts);
   assert.equal(r.error, null);
   assert.equal(r.signature.signatureValid, true);
 });
 
 test('PDF with the QR drawn as vectors (found by rendering the page)', async () => {
-  const r = await scanFayda(pdfWithVectorQr(), opts);
+  const r = await scanFayda(pdfWithVectorQr(), pdfOpts);
   assert.equal(r.error, null, `error ${r.error?.code}`);
   assert.equal(r.signature.signatureValid, true);
 });
 
 test('a blank PDF page: NO_QR_FOUND; a corrupt PDF: NO_QR_FOUND, never a throw', async () => {
-  assert.equal((await scanFayda(pdfBlank(), opts)).error?.code, 'NO_QR_FOUND');
-  const corrupt = await scanFayda(Buffer.from('%PDF-1.4\nthis is not really a pdf\n%%EOF\n'), opts);
+  assert.equal((await scanFayda(pdfBlank(), pdfOpts)).error?.code, 'NO_QR_FOUND');
+  const corrupt = await scanFayda(Buffer.from('%PDF-1.4\nthis is not really a pdf\n%%EOF\n'), pdfOpts);
   assert.equal(corrupt.error?.code, 'NO_QR_FOUND');
   assert.match(corrupt.error!.message, /could not be decoded/);
 });
@@ -152,7 +164,7 @@ test('face extraction through the scanner, and JPEG re-encoding in memory', asyn
 test('offline and zero persistence: no network attempts, no temp files', async () => {
   const before = new Set(readdirSync(tmpdir()));
   await scanFayda(await DEGRADATIONS['messaging-app']!(await card()), opts);
-  await scanFayda(pdfWithVectorQr(), opts);
+  await scanFayda(pdfWithVectorQr(), pdfOpts);
   const created = readdirSync(tmpdir()).filter((f) => !before.has(f) && !f.startsWith('fayda-test-'));
   assert.deepEqual(created, []);
   assert.equal(fetchCalls, 0);

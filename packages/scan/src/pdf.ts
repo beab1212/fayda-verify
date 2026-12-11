@@ -1,7 +1,8 @@
-// PDF input (eFayda is distributed as an A4/A5 PDF). Uses pdf.js, an optional peer dependency, with
-// eval, font loading and every network-capable feature disabled. For each page it first extracts the
-// embedded raster images (exact pixels, best for QR decoding), then renders the page if a canvas
-// implementation (@napi-rs/canvas, pulled in by pdfjs-dist) is available, for QR codes drawn as vectors.
+// PDF input (eFayda is distributed as an A4/A5 PDF), used only when the caller sets allowPdf: true.
+// Uses pdf.js, an optional peer dependency, with eval, font loading and every network-capable feature
+// disabled. For each page it first extracts the embedded raster images (exact pixels, best for QR
+// decoding), then renders the page if a canvas implementation (@napi-rs/canvas, pulled in by
+// pdfjs-dist) is available, for QR codes drawn as vectors.
 
 import { FaydaUsageError } from '@fayda-verify/core';
 import type { Raster } from './zxing.js';
