@@ -10,10 +10,13 @@ let bad = false;
 const NODE_FILES = ['package.json', 'LICENSE', 'README.md', 'dist/esm/index.js', 'dist/cjs/index.js', 'dist/esm/index.d.ts', 'dist/cjs/index.d.ts'];
 // The capture package is browser-only: ESM, plus the single-file build. No CommonJS.
 const BROWSER_FILES = ['package.json', 'LICENSE', 'README.md', 'dist/esm/index.js', 'dist/esm/index.d.ts', 'dist/esm/define.js', 'dist/standalone/fayda-capture.js', 'dist/standalone/fayda-capture.worker.js'];
+// The liveness engine is ESM only (worker threads), and ships its models and WebAssembly kernels.
+const LIVENESS_FILES = ['package.json', 'LICENSE', 'README.md', 'dist/esm/index.js', 'dist/esm/index.d.ts', 'dist/esm/worker.js', 'models/README.md', 'models/yunet.onnx', 'models/sface.onnx', 'wasm/kernels.wasm'];
 const PACKAGES = [
   ['@fayda-verify/core', 'packages/core', NODE_FILES],
   ['@fayda-verify/scan', 'packages/scan', NODE_FILES],
   ['@fayda-verify/capture', 'packages/capture', BROWSER_FILES],
+  ['@fayda-verify/liveness', 'packages/liveness', LIVENESS_FILES],
   ['fayda-verify', 'packages/fayda-verify', NODE_FILES],
 ];
 
