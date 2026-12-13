@@ -1,17 +1,30 @@
 // @fayda-verify/capture — camera capture for Fayda ID cards, for browsers.
 //
-// A web component that photographs the card by itself, and only once the card's QR code has been
-// located, decoded and recognised as a Fayda credential in that very frame. Everything runs on the
-// device: the QR decoder (zxing-cpp, WebAssembly) is embedded in this package and no network request
-// is made. Not affiliated with or endorsed by the National ID Program (NIDP).
+// <fayda-capture>: a web component that photographs the card by itself, and only once the card's QR
+// code has been located, decoded and recognised as a Fayda credential in that very frame. Everything
+// runs on the device: the QR decoder (zxing-cpp, WebAssembly) is embedded in this package and no
+// network request is made.
+//
+// <fayda-liveness>: a face liveness check in the same look. Its frames go to your own server, which
+// decides (fayda-verify's LivenessGateway, in front of a liveness engine); the element only shows
+// what the server says.
+//
+// Not affiliated with or endorsed by the National ID Program (NIDP).
 
 import { FaydaCaptureElement } from './element.js';
-import type { CaptureError, CaptureState, FaydaCapture, HintCode } from './types.js';
+import { FaydaLivenessElement } from './liveness.js';
+import type { CaptureError, CaptureState, FaydaCapture, HintCode, LivenessOutcome } from './types.js';
 
 export { FaydaCaptureElement } from './element.js';
 export { captureFaydaCard } from './modal.js';
 export type { CaptureCardOptions } from './modal.js';
-export { FaydaCaptureError } from './errors.js';
+export { FaydaLivenessElement, SESSION_HEADER } from './liveness.js';
+export type { FaydaLivenessEventMap } from './liveness.js';
+export { checkFaydaLiveness } from './liveness-modal.js';
+export type { CheckLivenessOptions } from './liveness-modal.js';
+export { BUILT_IN_LIVENESS_STRINGS, resolveLivenessStrings } from './liveness-strings.js';
+export type { LivenessStringOverrides, LivenessStrings, Say } from './liveness-strings.js';
+export { FaydaCaptureError, FaydaLivenessError } from './errors.js';
 export { CaptureGate, DEFAULT_GATE_OPTIONS } from './gate.js';
 export type { GateFrame, GateOptions, GateOutput, GateSymbol, SymbolStatus } from './gate.js';
 export { BUILT_IN_STRINGS, languageFor, resolveStrings } from './strings.js';
@@ -36,14 +49,28 @@ export function defineFaydaCapture(tagName = 'fayda-capture'): void {
   }
 }
 
+/**
+ * Registers the face liveness element, by default as `<fayda-liveness>`. Safe to call more than once,
+ * and a no-op where custom elements do not exist (server-side rendering).
+ */
+export function defineFaydaLiveness(tagName = 'fayda-liveness'): void {
+  if (typeof customElements === 'undefined') return;
+  if (customElements.get(tagName) === undefined) {
+    customElements.define(tagName, tagName === 'fayda-liveness' ? FaydaLivenessElement : class extends FaydaLivenessElement {});
+  }
+}
+
 declare global {
   interface HTMLElementTagNameMap {
     'fayda-capture': FaydaCaptureElement;
+    'fayda-liveness': FaydaLivenessElement;
   }
   interface HTMLElementEventMap {
     'fayda-capture': CustomEvent<FaydaCapture>;
+    'fayda-liveness': CustomEvent<LivenessOutcome>;
     'fayda-done': CustomEvent<undefined>;
     'fayda-cancel': CustomEvent<undefined>;
+    // As sent by <fayda-capture>. <fayda-liveness> types its own (see FaydaLivenessEventMap).
     'fayda-error': CustomEvent<CaptureError>;
     'fayda-state': CustomEvent<{ state: CaptureState }>;
     'fayda-hint': CustomEvent<{ hint: HintCode }>;

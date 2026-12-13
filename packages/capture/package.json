@@ -1,7 +1,7 @@
 {
   "name": "@fayda-verify/capture",
   "version": "0.1.0",
-  "description": "Drop-in camera capture for Ethiopian Fayda ID cards: a web component that takes the photo automatically, and only after the card's QR code has been detected, decoded and checked on the device. Not affiliated with or endorsed by NIDP.",
+  "description": "Drop-in camera capture for Ethiopian Fayda ID cards: a web component that takes the photo automatically, and only after the card's QR code has been detected, decoded and checked on the device; and a face liveness check in the same look, decided by your server. Not affiliated with or endorsed by NIDP.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": [
@@ -13,7 +13,7 @@
     "url": "git+https://github.com/OWNER/fayda-verify.git",
     "directory": "packages/capture"
   },
-  "keywords": ["fayda", "ethiopia", "national-id", "qr", "camera", "capture", "kyc", "web-component", "offline"],
+  "keywords": ["fayda", "ethiopia", "national-id", "qr", "camera", "capture", "kyc", "web-component", "offline", "liveness", "face"],
   "exports": {
     ".": {
       "types": "./dist/esm/index.d.ts",
