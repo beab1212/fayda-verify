@@ -18,7 +18,8 @@ import { CaptureGate, type GateSymbol, type SymbolStatus } from './gate.js';
 import { containTransform, coverTransform, guideRect, lerpQuad, quadCenter, quadOf, toView, translateQuad, type CoverTransform } from './geometry.js';
 import { resolveStrings, type StringOverrides, type Strings } from './strings.js';
 import { bracketPath, MARKUP, STYLES } from './styles.js';
-import { parseComputedColor, readableOn, themeDeclarations, type CaptureTheme } from './theme.js';
+import type { CaptureTheme } from './theme.js';
+import { adoptStyles, cssRgb, ThemeBinding } from './theming.js';
 import type { CaptureError, CaptureErrorCode, CaptureOptions, CaptureState, FaydaCapture, HintCode, Quad, Rect } from './types.js';
 
 // Importing this module on a server (SSR) must not throw, so fall back to an empty base class there.
@@ -82,21 +83,6 @@ interface Verdict {
   readonly settled: Promise<void>;
 }
 
-let sharedSheet: CSSStyleSheet | null = null;
-
-function adoptStyles(shadow: ShadowRoot): void {
-  // A constructed stylesheet is not subject to a style-src Content-Security-Policy; <style> is the fallback.
-  try {
-    sharedSheet ??= new CSSStyleSheet();
-    if (sharedSheet.cssRules.length === 0) sharedSheet.replaceSync(STYLES);
-    shadow.adoptedStyleSheets = [sharedSheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = STYLES;
-    shadow.append(style);
-  }
-}
-
 function keyOf(bytes: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 4096) s += String.fromCharCode(...bytes.subarray(i, i + 4096));
@@ -119,27 +105,6 @@ function nextVideoFrame(video: HTMLVideoElement): Promise<void> {
       resolve();
     });
   });
-}
-
-let probe: CanvasRenderingContext2D | null | undefined;
-
-/** Any CSS colour as sRGB channels, by letting a 1x1 canvas parse and paint it. Null if unparseable. */
-function toRgb(color: string): [number, number, number] | null {
-  const c = color.trim();
-  if (c === '') return null;
-  if (probe === undefined) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1;
-    canvas.height = 1;
-    probe = canvas.getContext('2d', { willReadFrequently: true });
-  }
-  if (probe === null) return null;
-  probe.clearRect(0, 0, 1, 1);
-  probe.fillStyle = '#000';
-  probe.fillStyle = c; // an unparseable colour leaves the previous one in place
-  probe.fillRect(0, 0, 1, 1);
-  const [r = 0, g = 0, b = 0, a = 0] = probe.getImageData(0, 0, 1, 1).data;
-  return a === 0 ? null : [r, g, b];
 }
 
 const clamp = (v: number, lo: number, hi: number, dflt: number): number => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
@@ -179,13 +144,7 @@ export class FaydaCaptureElement extends Base {
   };
   #t: Strings = resolveStrings('en');
   #ownLabel = false;
-  #theme: CaptureTheme | undefined;
-  #themeKeys: string[] = [];
-  /** True when the `theme` attribute was written by the `theme` property (so a later theme may remove it). */
-  #themeOwnsMode = false;
-  #scheme: MediaQueryList | null = null;
-  #styleWatch: MutationObserver | null = null;
-  #refreshQueued = false;
+  readonly #themes: ThemeBinding;
 
   #state: CaptureState = 'idle';
   #error: CaptureError | null = null;
@@ -224,7 +183,7 @@ export class FaydaCaptureElement extends Base {
   constructor() {
     super();
     const shadow = this.attachShadow({ mode: 'open' });
-    adoptStyles(shadow);
+    adoptStyles(shadow, STYLES);
     const template = document.createElement('template');
     template.innerHTML = MARKUP;
     shadow.append(template.content);
@@ -237,6 +196,7 @@ export class FaydaCaptureElement extends Base {
     this.#live = $('.sr');
     this.#stage = $('.stage');
     this.#desc = $('.desc');
+    this.#themes = new ThemeBinding(this, this.#root, () => this.#onThemeRefresh());
     shadow.addEventListener('click', this.#onClick);
     this.#file.addEventListener('change', () => {
       const file = this.#file.files?.[0];
@@ -252,17 +212,9 @@ export class FaydaCaptureElement extends Base {
     if (!this.hasAttribute('role')) this.setAttribute('role', 'group');
     this.#applyStrings();
     this.#syncChrome();
-    this.#scheme = window.matchMedia('(prefers-color-scheme: dark)');
-    this.#scheme.addEventListener('change', this.#onScheme);
-    // Pages switch themes by changing a class, a data attribute or inline custom properties on the
-    // element, <html> or <body>. Watching those keeps the computed colours (automatic text on the
-    // accent and the shutter, the colours drawn on the camera picture) in step without any call.
-    this.#styleWatch = new MutationObserver(this.#queueRefresh);
-    const watched = { attributes: true, attributeFilter: ['style', 'class', 'theme', 'data-theme', 'data-mode', 'data-color-scheme'] };
-    this.#styleWatch.observe(this, watched);
-    this.#styleWatch.observe(document.documentElement, watched);
-    if (document.body !== null) this.#styleWatch.observe(document.body, watched);
-    this.refreshTheme();
+    // Follows the colour scheme and the page's styles: automatic text on the accent and the shutter,
+    // and the colours drawn on the camera picture, stay in step without any call.
+    this.#themes.connect();
     this.#resize = new ResizeObserver(() => this.#layout());
     this.#resize.observe(this);
     this.#layout();
@@ -276,10 +228,7 @@ export class FaydaCaptureElement extends Base {
     this.#resize = null;
     document.removeEventListener('visibilitychange', this.#onVisibility);
     this.removeEventListener('keydown', this.#onKeydown);
-    this.#scheme?.removeEventListener('change', this.#onScheme);
-    this.#scheme = null;
-    this.#styleWatch?.disconnect();
-    this.#styleWatch = null;
+    this.#themes.disconnect();
     this.#resumeOnVisible = false;
     this.#halt();
     this.#disposeDecoder();
@@ -418,24 +367,10 @@ export class FaydaCaptureElement extends Base {
    * attribute (for `mode`). Throws a ThemeError for an unusable value, naming the member.
    */
   get theme(): CaptureTheme | undefined {
-    return this.#theme;
+    return this.#themes.theme;
   }
   set theme(v: CaptureTheme | undefined) {
-    const supports = (property: string, value: string): boolean => typeof CSS !== 'undefined' && CSS.supports(property, value);
-    // Validate everything before changing anything, so a bad theme leaves the current one in place.
-    const declarations = v === undefined || v === null ? [] : themeDeclarations(v, supports);
-    for (const key of this.#themeKeys) this.style.removeProperty(key);
-    for (const [key, value] of declarations) this.style.setProperty(key, value);
-    this.#themeKeys = declarations.map(([key]) => key);
-    this.#theme = v ?? undefined;
-    if (v?.mode !== undefined) {
-      this.setAttribute('theme', v.mode);
-      this.#themeOwnsMode = true;
-    } else if (this.#themeOwnsMode) {
-      this.removeAttribute('theme'); // a theme without `mode` follows the system again
-      this.#themeOwnsMode = false;
-    }
-    this.refreshTheme();
+    this.#themes.theme = v;
   }
 
   /**
@@ -445,46 +380,18 @@ export class FaydaCaptureElement extends Base {
    * example a stylesheet rule on an unrelated ancestor).
    */
   refreshTheme(): void {
-    if (!this.isConnected) return;
-    const root = this.#root;
-    root.style.removeProperty('--_on-accent-auto');
-    root.style.removeProperty('--_on-shutter-auto');
-    const css = getComputedStyle(root);
-    const overridden = (token: string): boolean => css.getPropertyValue(`--_o-${token}`).trim() !== '';
-    // The built-in accents have their own text colours; a custom one gets the more legible of black and white.
-    if (overridden('accent') && !overridden('on-accent')) {
-      const rgb = this.#resolve('--_accent');
-      if (rgb !== null) root.style.setProperty('--_on-accent-auto', readableOn(...rgb));
-    }
-    if (!overridden('on-shutter')) {
-      const rgb = this.#resolve('--_shutter');
-      if (rgb !== null) root.style.setProperty('--_on-shutter-auto', readableOn(...rgb));
-    }
-    const asCss = (rgb: [number, number, number] | null, fallback: string): string => (rgb === null ? fallback : `rgb(${rgb[0]} ${rgb[1]} ${rgb[2]})`);
-    this.#colors = {
-      highlight: asCss(this.#resolve('--_highlight'), this.#colors.highlight),
-      danger: asCss(this.#resolve('--_danger'), this.#colors.danger),
+    this.#themes.refresh();
+  }
+
+  /** The colours drawn on the camera picture, as the theme in effect gives them. */
+  #onThemeRefresh(): void {
+    const asCss = (token: string, fallback: string): string => {
+      const rgb = this.#themes.resolve(token);
+      return rgb === null ? fallback : cssRgb(rgb);
     };
+    this.#colors = { highlight: asCss('--_highlight', this.#colors.highlight), danger: asCss('--_danger', this.#colors.danger) };
     if (this.#state === 'review') this.#paint();
   }
-
-  /** The sRGB value of a colour token as the browser computes it here (modes, overrides, color-mix). */
-  #resolve(token: string): [number, number, number] | null {
-    const probe = this.#root.querySelector<HTMLElement>('.probe');
-    if (probe === null) return null;
-    probe.style.color = `var(${token})`;
-    const computed = getComputedStyle(probe).color;
-    return parseComputedColor(computed) ?? toRgb(computed);
-  }
-
-  #queueRefresh = (): void => {
-    if (this.#refreshQueued) return;
-    this.#refreshQueued = true;
-    requestAnimationFrame(() => {
-      this.#refreshQueued = false;
-      this.refreshTheme();
-    });
-  };
 
   /** Applies several options at once. */
   configure(options: CaptureOptions): this {
@@ -1211,11 +1118,6 @@ export class FaydaCaptureElement extends Base {
       e.preventDefault();
       this.cancel();
     }
-  };
-
-  #onScheme = (): void => {
-    // Only `auto` follows the system; the CSS does the switch, this re-reads the drawn colours.
-    requestAnimationFrame(() => this.refreshTheme());
   };
 
   /** Releases the camera while the page is hidden, and picks up again when it returns. */
