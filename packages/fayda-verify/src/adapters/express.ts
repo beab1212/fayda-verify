@@ -7,9 +7,13 @@
 //   app.post('/kyc/fayda', faydaExpress({ mode: 'predicate' }), (req, res) => {
 //     res.status(req.fayda.signatureValid ? 200 : 422).json(req.fayda);
 //   });
+//
+// faydaLivenessExpress mounts the face liveness routes of a LivenessGateway (see ../liveness.ts).
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Expectations } from '@fayda-verify/core';
+import type { LivenessGateway } from '../liveness.js';
+import { nodeCall, sendNode, stepOf } from './liveness-shared.js';
 import { handleUpload, readMultipart, resolveAdapter, type AdapterOptions, type AdapterOutput } from './shared.js';
 
 export type { AdapterMode, AdapterOptions, AdapterOutput } from './shared.js';
@@ -40,6 +44,28 @@ export function faydaExpress(opts?: FaydaExpressOptions): (req: FaydaRequest, re
         req.fayda = out;
         next();
       })
+      .catch(next);
+  };
+}
+
+/**
+ * The face liveness routes of a {@link LivenessGateway}, as middleware: answers `POST …/start`,
+ * `…/frame` and `…/finish` with JSON and passes anything else on. Mount it where
+ * `<fayda-liveness>`'s `endpoint` points. Needs no body parser; one that ran already is fine.
+ *
+ *   const liveness = new LivenessGateway({ engine: 'http://127.0.0.1:8000', owner: (req) => req.session.id });
+ *   app.use('/fayda/liveness', faydaLivenessExpress(liveness));
+ */
+export function faydaLivenessExpress<R extends IncomingMessage = IncomingMessage>(gateway: LivenessGateway<R>): (req: R, res: ServerResponse, next: Next) => void {
+  return (req, res, next) => {
+    const step = req.method === 'POST' ? stepOf(req.url ?? '') : null;
+    if (step === null) {
+      next();
+      return;
+    }
+    nodeCall(req, step, gateway.limitFor(step))
+      .then((call) => gateway.handle(call, req))
+      .then((out) => sendNode(res, out))
       .catch(next);
   };
 }

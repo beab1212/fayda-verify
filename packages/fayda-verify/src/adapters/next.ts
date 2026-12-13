@@ -8,8 +8,18 @@
 // Accepts multipart/form-data (field `card` = image, or PDF with allowPdf, or `payload` = QR text) or JSON
 // `{ "payload": "..." }`. Expectations for predicate mode come from the `expect` option, e.g. from
 // headers or the session; never trust the client to say what it expects of its own card.
+//
+// faydaLivenessRoute serves the face liveness routes of a LivenessGateway (see ../liveness.ts):
+//
+//   // app/fayda/liveness/[step]/route.ts
+//   import { faydaLivenessRoute } from 'fayda-verify/next';
+//   import { liveness } from '@/lib/liveness'; // one LivenessGateway for the whole process
+//   export const runtime = 'nodejs';
+//   export const POST = faydaLivenessRoute(liveness);
 
 import type { Expectations } from '@fayda-verify/core';
+import { LIVENESS_SESSION_HEADER, type LivenessCall, type LivenessGateway } from '../liveness.js';
+import { stepOf } from './liveness-shared.js';
 import { handleUpload, resolveAdapter, statusFor, type AdapterOptions, type Upload } from './shared.js';
 
 export type { AdapterMode, AdapterOptions, AdapterOutput } from './shared.js';
@@ -58,5 +68,28 @@ export function faydaRouteHandler(opts?: FaydaRouteOptions): (req: Request) => P
       status: statusFor(out),
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
+  };
+}
+
+/**
+ * A `POST` handler for a dynamic route ending in the step (`…/[step]/route.ts`), answering
+ * `<fayda-liveness>`'s `start`, `frame` and `finish` calls through a {@link LivenessGateway}.
+ */
+export function faydaLivenessRoute(gateway: LivenessGateway<Request>): (req: Request) => Promise<Response> {
+  const respond = (status: number, body: unknown): Response =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  return async (req) => {
+    const step = req.method === 'POST' ? stepOf(new URL(req.url).pathname) : null;
+    if (step === null) return respond(404, { error: 'UNKNOWN_STEP' });
+    const limit = gateway.limitFor(step);
+    let call: LivenessCall = { step, body: null, contentType: req.headers.get('content-type'), session: req.headers.get(LIVENESS_SESSION_HEADER) };
+    if (Number(req.headers.get('content-length') ?? '0') > limit) {
+      call = { ...call, tooLarge: true };
+    } else {
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      call = bytes.length > limit ? { ...call, tooLarge: true } : { ...call, body: bytes };
+    }
+    const out = await gateway.handle(call, req);
+    return respond(out.status, out.body);
   };
 }
