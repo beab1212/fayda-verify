@@ -41,7 +41,7 @@
     "typecheck": "npm run generate && tsc -p tsconfig.test.json --noEmit",
     "pretest": "node ../../scripts/clean.mjs .test-build && npm run generate && tsc -p tsconfig.test.json",
     "test": "node ../../scripts/run-tests.mjs .test-build/test",
-    "test:e2e": "node test/e2e/run.mjs",
+    "test:e2e": "node test/e2e/run.mjs && node test/e2e/liveness.mjs",
     "demo": "node demo/serve.mjs"
   },
   "dependencies": {
