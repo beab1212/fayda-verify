@@ -1,0 +1,47 @@
+{
+  "name": "@fayda-verify/liveness",
+  "version": "0.1.0",
+  "description": "Face liveness engine for fayda-verify, in Node.js only: finds and compares faces (YuNet, SFace) in WebAssembly SIMD, asks for head movements in a random order and decides from the frames. Not affiliated with or endorsed by NIDP.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/fayda-verify.git",
+    "directory": "packages/liveness"
+  },
+  "keywords": ["fayda", "ethiopia", "liveness", "face", "kyc", "anti-spoofing", "wasm"],
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "default": "./dist/esm/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "files": [
+    "dist/esm",
+    "models",
+    "wasm",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.esm.json && node ../../scripts/write-dist-pkg.mjs dist",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "node ../../scripts/clean.mjs .test-build && tsc -p tsconfig.test.json",
+    "test": "node ../../scripts/run-tests.mjs .test-build/test"
+  },
+  "dependencies": {
+    "sharp": "0.35.5"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

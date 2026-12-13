@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "rootDir": ".",
+    "outDir": ".test-build",
+    "declaration": false,
+    "resolveJsonModule": true
+  },
+  "include": ["src", "test"]
+}
