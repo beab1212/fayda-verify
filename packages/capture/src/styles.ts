@@ -1,5 +1,6 @@
 // Shadow-DOM styles and static markup of <fayda-capture>. The markup contains no data: every text is
-// filled in later with textContent, from the string table.
+// filled in later with textContent, from the string table. BASE_STYLES (the tokens and the chrome
+// below) is shared with <fayda-liveness>, so both screens look the same.
 //
 // Layout, top to bottom, on one white screen: a navigation bar (back, centred title), a thin step
 // progress bar, a left-aligned description that carries the live guidance, the camera in a rounded
@@ -33,7 +34,8 @@ const DARK = `
   ${overrides(true)}
   color-scheme: dark;`;
 
-export const STYLES: string = `
+/** Tokens and the screen's chrome, shared by <fayda-capture> and <fayda-liveness>. */
+export const BASE_STYLES: string = `
 :host {
   display: block;
   position: relative;
@@ -177,52 +179,7 @@ video { object-fit: cover; }
 .root[data-mirror] video { transform: scaleX(-1); }
 .overlay { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
 
-.guide {
-  position: absolute;
-  left: var(--gx, 7%);
-  top: var(--gy, 25%);
-  inline-size: var(--gw, 86%);
-  block-size: var(--gh, 50%);
-  border-radius: var(--gr, 8px);
-  box-shadow: 0 0 0 200vmax rgb(0 0 0 / var(--_dim));
-  opacity: 0;
-  transition: opacity 0.25s ease;
-  pointer-events: none;
-}
-.root[data-state='scanning'] .guide { opacity: 1; }
-.frame { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
-.frame .corners { fill: none; stroke: var(--_frame); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.2s ease; }
-.root[data-tone='good'] .frame .corners { stroke: var(--_highlight); }
-.root[data-tone='bad'] .frame .corners { stroke: var(--_danger); }
-
-/* The sample card shown before the camera starts: the back of an ID-1 card, in brackets. */
-.art { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 0.25s ease; }
-.root[data-state='starting'] .art, .root[data-state='scanning'] .art, .root[data-state='review'] .art { opacity: 0; }
-.root[data-state='error'] .art { opacity: 0.45; filter: grayscale(1); }
-.art .card {
-  position: relative;
-  inline-size: 70%;
-  aspect-ratio: 85.6 / 53.98;
-  border-radius: 3.7% / 5.9%;
-  background: var(--_card);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 18px -8px rgb(0 0 0 / 0.35);
-}
-.art .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--_highlight) 18%, transparent); }
-.art .lines { position: absolute; left: 8%; top: 24%; inline-size: 40%; display: grid; gap: 7px; }
-.art .lines i { display: block; block-size: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.75); }
-.art .lines i:nth-child(2n) { inline-size: 68%; background: rgb(255 255 255 / 0.5); }
-.art .qr { position: absolute; right: 7%; top: 50%; inline-size: 38%; aspect-ratio: 1; transform: translateY(-50%); padding: 3%; border-radius: 3px; background: #fff; }
-.art .qr svg { display: block; inline-size: 100%; block-size: 100%; }
-.art .qr rect { fill: #0b1a2a; }
-.art .brackets { position: absolute; inset: -6px; inline-size: calc(100% + 12px); block-size: calc(100% + 12px); overflow: visible; }
-.art .brackets path { fill: none; stroke: var(--_frame); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
-
-.review-status { display: none; gap: 6px; font-size: 13px; color: var(--_soft); margin-block-start: -12px; }
-.root[data-state='review'] .review-status { display: flex; }
-.check-signature[data-ok='true'] { color: color-mix(in srgb, var(--_success) 70%, var(--_text)); font-weight: 600; }
-.check-signature[data-ok='false'] { color: color-mix(in srgb, var(--_warning) 75%, var(--_text)); font-weight: 600; }
 
 .controls { flex: none; display: flex; align-items: center; justify-content: center; gap: 28px; }
 .round {
@@ -341,9 +298,61 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round
 }
 @media (forced-colors: active) {
   .btn, .round, .shutter { border: 1px solid CanvasText; }
+}
+`;
+
+/** <fayda-capture> only: the card brackets, the sample card and the review status. */
+const CARD_STYLES = `
+.guide {
+  position: absolute;
+  left: var(--gx, 7%);
+  top: var(--gy, 25%);
+  inline-size: var(--gw, 86%);
+  block-size: var(--gh, 50%);
+  border-radius: var(--gr, 8px);
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / var(--_dim));
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.root[data-state='scanning'] .guide { opacity: 1; }
+.frame { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
+.frame .corners { fill: none; stroke: var(--_frame); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.2s ease; }
+.root[data-tone='good'] .frame .corners { stroke: var(--_highlight); }
+.root[data-tone='bad'] .frame .corners { stroke: var(--_danger); }
+
+/* The sample card shown before the camera starts: the back of an ID-1 card, in brackets. */
+.art { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 0.25s ease; }
+.root[data-state='starting'] .art, .root[data-state='scanning'] .art, .root[data-state='review'] .art { opacity: 0; }
+.root[data-state='error'] .art { opacity: 0.45; filter: grayscale(1); }
+.art .card {
+  position: relative;
+  inline-size: 70%;
+  aspect-ratio: 85.6 / 53.98;
+  border-radius: 3.7% / 5.9%;
+  background: var(--_card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 18px -8px rgb(0 0 0 / 0.35);
+}
+.art .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--_highlight) 18%, transparent); }
+.art .lines { position: absolute; left: 8%; top: 24%; inline-size: 40%; display: grid; gap: 7px; }
+.art .lines i { display: block; block-size: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.75); }
+.art .lines i:nth-child(2n) { inline-size: 68%; background: rgb(255 255 255 / 0.5); }
+.art .qr { position: absolute; right: 7%; top: 50%; inline-size: 38%; aspect-ratio: 1; transform: translateY(-50%); padding: 3%; border-radius: 3px; background: #fff; }
+.art .qr svg { display: block; inline-size: 100%; block-size: 100%; }
+.art .qr rect { fill: #0b1a2a; }
+.art .brackets { position: absolute; inset: -6px; inline-size: calc(100% + 12px); block-size: calc(100% + 12px); overflow: visible; }
+.art .brackets path { fill: none; stroke: var(--_frame); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+.review-status { display: none; gap: 6px; font-size: 13px; color: var(--_soft); margin-block-start: -12px; }
+.root[data-state='review'] .review-status { display: flex; }
+.check-signature[data-ok='true'] { color: color-mix(in srgb, var(--_success) 70%, var(--_text)); font-weight: 600; }
+.check-signature[data-ok='false'] { color: color-mix(in srgb, var(--_warning) 75%, var(--_text)); font-weight: 600; }
+@media (forced-colors: active) {
   .frame .corners, .art .brackets path { stroke: Highlight; }
 }
 `;
+
+export const STYLES: string = BASE_STYLES + CARD_STYLES;
 
 // A QR-code-like pattern for the sample card: three finder patterns, timing lines and a fixed
 // pseudo-random fill. It encodes nothing.
@@ -380,12 +389,12 @@ export function bracketPath(w: number, h: number, r: number, arm: number): strin
 }
 
 // Eight dots of growing size, turned in eight steps.
-const SPINNER = `<svg class="spinner" viewBox="0 0 40 40" aria-hidden="true">${Array.from({ length: 8 }, (_, i) => {
+export const SPINNER: string = `<svg class="spinner" viewBox="0 0 40 40" aria-hidden="true">${Array.from({ length: 8 }, (_, i) => {
   const a = (i / 8) * Math.PI * 2;
   return `<circle cx="${(20 + 14 * Math.sin(a)).toFixed(2)}" cy="${(20 - 14 * Math.cos(a)).toFixed(2)}" r="${(1.6 + i * 0.32).toFixed(2)}" opacity="${(0.35 + i * 0.09).toFixed(2)}"/>`;
 }).join('')}</svg>`;
 
-const SHIELD = `<svg class="shield" viewBox="0 0 120 136" aria-hidden="true">
+export const SHIELD: string = `<svg class="shield" viewBox="0 0 120 136" aria-hidden="true">
   <path class="edge" d="M60 4c14 10 31 15 50 16 2 0 4 2 4 4v38c0 33-21 58-52 70a5 5 0 0 1-4 0C27 120 6 95 6 62V24c0-2 2-4 4-4 19-1 36-6 50-16z"/>
   <path class="face" d="M60 14c12 8 27 13 43 14v34c0 28-17 49-43 60-26-11-43-32-43-60V28c16-1 31-6 43-14z"/>
   <path class="shine" d="M60 14c12 8 27 13 43 14v12C80 40 55 52 17 78V28c16-1 31-6 43-14z"/>
@@ -393,7 +402,7 @@ const SHIELD = `<svg class="shield" viewBox="0 0 120 136" aria-hidden="true">
   <path class="mark bang" d="M60 44v28M60 88v1"/>
 </svg>`;
 
-const ICONS = {
+export const ICONS = {
   back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   flip: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0 1 14.3-4.3L20 8M20 4v4h-4M20 14a8 8 0 0 1-14.3 4.3L4 16M4 20v-4h4"/></svg>',
   gallery: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-5-5-8.5 9"/></svg>',
