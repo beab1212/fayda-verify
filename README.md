@@ -22,7 +22,7 @@ Read this before you rely on `signatureValid`.
 
 | Not proven | Why | What you must do instead |
 |---|---|---|
-| The person in front of you is the card's subject | Anyone can present a photo or copy of someone else's card. The QR verifies identically. | Compare the embedded face with the presenter: a trained human, or a separate liveness and face-matching system. **This is the single biggest misuse risk of this library.** |
+| The person in front of you is the card's subject | Anyone can present a photo or copy of someone else's card. The QR verifies identically. | Compare the embedded face with the presenter: a trained human, or a liveness and face-matching system such as the [face liveness check](docs/liveness.md). **This is the single biggest misuse risk of this library.** |
 | The card is still valid | NIDP publishes no revocation or status service. A revoked or replaced card still verifies. | Use NIDP's online services (eKYC / VeriFayda) where current status matters. |
 | The card has not expired | The Fayda text format carries no expiry date. | Same as above. |
 | The card itself is genuine | The check covers the QR data, not the plastic. A printed copy of a genuine QR verifies. | Physical inspection if your process requires it. |
@@ -36,14 +36,16 @@ The field is called `signatureValid`, never `isValid` or `verified`, so that cod
 |---|---|---|
 | [`@fayda-verify/core`](packages/core) | Parse, verify, redact, predicates. Node, Bun, Deno, browsers. | **none** |
 | [`@fayda-verify/scan`](packages/scan) | Image input, and PDF input when you turn it on: finds and decodes the QR with zxing-cpp (WebAssembly), loaded from local disk | `zxing-wasm`, `sharp`; optional `pdfjs-dist` for PDFs |
-| [`@fayda-verify/capture`](packages/capture) | Browser camera component: photographs the card automatically, only once its QR code has been read | `@fayda-verify/core`, `zxing-wasm` (decoder embedded) |
-| [`fayda-verify`](packages/fayda-verify) | Everything above except the capture component, plus the CLI and Express, Fastify and Next.js adapters | core and scan, `busboy` |
+| [`@fayda-verify/capture`](packages/capture) | Browser components: `<fayda-capture>` photographs the card automatically, only once its QR code has been read; `<fayda-liveness>` runs the face liveness check | `@fayda-verify/core`, `zxing-wasm` (decoder embedded) |
+| [`@fayda-verify/liveness`](packages/liveness) | The face liveness engine, in Node.js only: finds and compares faces (YuNet, SFace) with its own WebAssembly SIMD runtime, decides from the frames | `sharp`; models shipped (39 MB) |
+| [`fayda-verify`](packages/fayda-verify) | Everything above except the browser components and the liveness engine, plus the CLI, the Express, Fastify and Next.js adapters, and the liveness gateway | core and scan, `busboy`; optional `@fayda-verify/liveness` |
 
 ```sh
 npm install fayda-verify          # everything
 npm install @fayda-verify/core    # just the zero-dependency verifier (you already have the QR text)
 npm install pdfjs-dist            # only if you scan eFayda PDFs (with allowPdf: true)
-npm install @fayda-verify/capture # browser camera capture: captureFaydaCard() or <fayda-capture>
+npm install @fayda-verify/capture # browser: captureFaydaCard() / <fayda-capture>, checkFaydaLiveness() / <fayda-liveness>
+npm install @fayda-verify/liveness # server: the face liveness engine behind LivenessGateway
 ```
 
 Requirements: Node.js 22 or newer (ESM or CommonJS), Bun, or Deno. The core also runs in browsers through `verifyFaydaAsync`. PDF scanning needs Node 22.13 or newer, the minimum of pdf.js.
@@ -209,6 +211,8 @@ export const POST = faydaRouteHandler(); // predicate mode by default
 
 The adapters accept `multipart/form-data` with the card photo in field `card` (or the PDF, with `allowPdf: true`), or already-decoded QR text in field `payload`. Uploads are streamed with a size limit (`maxFileSize`, default 10 MiB). Recipes: [docs/integration/](docs/integration/).
 
+Each adapter also serves the face liveness check: `faydaLivenessExpress`, `faydaLivenessFastify` and `faydaLivenessRoute` mount a `LivenessGateway` for `<fayda-liveness>`. The gateway runs the engine (`@fayda-verify/liveness`, in the same Node.js process), compares the live face with a card you verified, and keeps the verdict on your server. See [docs/liveness.md](docs/liveness.md).
+
 ## Privacy and data minimisation
 
 This library handles a national ID number and a face image, which are personal data under Ethiopia's Digital Identification Proclamation No. 1284/2023 and your other obligations.
@@ -224,7 +228,7 @@ This library handles a national ID number and a face image, which are personal d
 So that integrators don't assume them:
 
 - **No revocation or validity checking.** No public endpoint exists. A valid signature on a revoked card still verifies.
-- **No liveness detection and no face matching** against the person presenting the card. Pair the library with a human check or a dedicated system.
+- **No face detection or matching in the verifier itself.** The face check is separate and opt-in: [`@fayda-verify/liveness`](docs/liveness.md) with `LivenessGateway` and `<fayda-liveness>`. It stops photos, screens and replays, not deepfakes or masks; keep a human review path.
 - **No online eKYC.** NIDP's online services (VeriFayda / eSignet OIDC) are a different product and the right complement when you need current status. This package stays offline-only.
 - **No QR generation.** This library verifies; it cannot mint credentials. The test-vector generator in `scripts/` signs only with public test keys and is never published.
 

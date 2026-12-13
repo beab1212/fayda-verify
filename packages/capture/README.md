@@ -1,6 +1,6 @@
 # @fayda-verify/capture
 
-A drop-in camera component that photographs an Ethiopian **Fayda** ID card by itself, and only once the card's QR code has been read. Everything runs in the browser: the QR decoder (zxing-cpp compiled to WebAssembly) is embedded in the package, and no network request is made. **Not affiliated with or endorsed by NIDP.**
+A drop-in camera component that photographs an Ethiopian **Fayda** ID card by itself, and only once the card's QR code has been read. Everything runs in the browser: the QR decoder (zxing-cpp compiled to WebAssembly) is embedded in the package, and no network request is made. The package also has a [face liveness check](#face-liveness-check-fayda-liveness) in the same look, which your server decides. **Not affiliated with or endorsed by NIDP.**
 
 ```js
 import { captureFaydaCard } from '@fayda-verify/capture';
@@ -38,7 +38,7 @@ const fromImage = await verifyFaydaImage(uploadBuffer); // or decode the uploade
 if (!fromImage.signature.signatureValid) reject();
 ```
 
-A valid signature proves the QR data is genuine and unaltered. It does **not** prove that the person holding the card is its subject, that the card is current, or that the card is physical rather than a printout or a screen. This component has no liveness or document-authenticity checks. See [what a signature does and does not prove](https://github.com/OWNER/fayda-verify#what-this-does-and-does-not-prove).
+A valid signature proves the QR data is genuine and unaltered. It does **not** prove that the person holding the card is its subject, that the card is current, or that the card is physical rather than a printout or a screen. `<fayda-capture>` checks neither the person nor the document's authenticity; for the person, add the [face liveness check](#face-liveness-check-fayda-liveness). See [what a signature does and does not prove](https://github.com/OWNER/fayda-verify#what-this-does-and-does-not-prove).
 
 ## Three ways to use it
 
@@ -196,6 +196,19 @@ The element fills its width with a 3:4 box on phones and 4:3 on desktops; give i
 
 The Amharic texts have not yet been reviewed by a native speaker. Have them checked before shipping to end users, and correct any through `strings`.
 
+## Face liveness check: `<fayda-liveness>`
+
+A face check that looks like the card capture: the same theme (`--fayda-*`, `theme`), navigation and progress bars, done screen, and English and Amharic texts. The user follows a few head movements in an order your server draws at random. An oval guide, arrows and a small head show what to do, and a ring fills as each movement goes. Frames go to your server, where fayda-verify's `LivenessGateway` has them judged by `@fayda-verify/liveness` (Node.js only) and keeps the verdict. With a card your server verified, it also compares the live face with the card's photo.
+
+```js
+import { checkFaydaLiveness } from '@fayda-verify/capture';
+
+const outcome = await checkFaydaLiveness({ endpoint: '/kyc/liveness' }); // full screen; null if the user leaves
+if (outcome?.passed) await fetch('/kyc/continue', { method: 'POST', body: JSON.stringify({ liveness: outcome.session }) });
+```
+
+Or `<fayda-liveness endpoint="/kyc/liveness">` (registered by `@fayda-verify/capture/define`), with the events `fayda-liveness`, `fayda-done`, `fayda-cancel`, `fayda-error`, `fayda-state` and `fayda-hint`. The outcome is advisory: your server acts on `gateway.take(outcome.session)`. Unlike `<fayda-capture>`, this element sends camera frames to your server (`endpoint`) while it checks. Setup, the server side and what it does and does not stop: [docs/liveness.md](../../docs/liveness.md).
+
 ## Requirements and deployment
 
 - **HTTPS** (or `localhost`): browsers only offer the camera to secure pages. Elsewhere the component explains this and offers uploading.
@@ -206,10 +219,10 @@ The Amharic texts have not yet been reviewed by a native speaker. Have them chec
 
 ## Privacy
 
-Frames are analysed in memory on the device. The component sends nothing anywhere, writes nothing to storage, and logs nothing. The camera is released as soon as a photo is taken, when the page is hidden, and when the element is removed. The captured image and the card data exist only in the `fayda-capture` event you receive.
+`<fayda-capture>` analyses frames in memory on the device. It sends nothing anywhere, writes nothing to storage, and logs nothing. (`<fayda-liveness>` sends frames to your server while it checks, and keeps none.) The camera is released as soon as a photo is taken, when the page is hidden, and when the element is removed. The captured image and the card data exist only in the `fayda-capture` event you receive.
 
 ## Tests
 
-Unit tests cover the capture rule, the geometry and the strings (`npm test`). An end-to-end suite (`npm run test:e2e` at the repository root) drives headless Chrome with a fake camera playing synthetic footage. It checks that a photo is taken only once a Fayda QR code is decoded, and that every captured image decodes again in the Node scanner. It also checks that other QR codes, the card's front, empty pictures, codes outside the visible area and tampered cards are never captured. It covers the worker fallback, a strict CSP, the decoder integrity check, a refused camera and the upload path, and it asserts that no request leaves the page's origin. The suite has run only in Chrome so far, not in Safari or Firefox and not on real phones.
+Unit tests cover the capture rule, the geometry and the strings (`npm test`). An end-to-end suite (`npm run test:e2e` at the repository root) drives headless Chrome with a fake camera playing synthetic footage. It checks that a photo is taken only once a Fayda QR code is decoded, and that every captured image decodes again in the Node scanner. It also checks that other QR codes, the card's front, empty pictures, codes outside the visible area and tampered cards are never captured. It covers the worker fallback, a strict CSP, the decoder integrity check, a refused camera and the upload path, and it asserts that no request leaves the page's origin. A second suite drives `<fayda-liveness>` against a scripted server. It checks the frames it sends, what it shows for each answer, the done screens, server and camera failures, retry and `checkFaydaLiveness()`. The suites have run only in Chrome so far, not in Safari or Firefox and not on real phones.
 
 Apache-2.0. Includes zxing-cpp (Apache-2.0) through zxing-wasm (MIT).
