@@ -1,6 +1,7 @@
 // Public types of @fayda-verify/capture.
 
 import type { FaydaResult, VerifyOptions } from '@fayda-verify/core';
+import type { LivenessStringOverrides } from './liveness-strings.js';
 import type { StringOverrides } from './strings.js';
 import type { CaptureTheme } from './theme.js';
 
@@ -131,4 +132,137 @@ export interface CaptureOptions {
   wasmUrl?: string;
   /** Run the decoder from this worker script (for sites whose CSP forbids `blob:` workers). */
   workerUrl?: string;
+}
+
+// ---- <fayda-liveness> ---------------------------------------------------------------------------
+
+/**
+ * Where `<fayda-liveness>` is in its flow.
+ * - `idle`: nothing running; the start sheet is shown.
+ * - `starting`: opening the front camera and a check on the server.
+ * - `checking`: frames stream to the server, which says what to do next.
+ * - `verifying`: the movements are over; waiting for the server's verdict.
+ * - `done`: the verdict arrived through `fayda-liveness`, passed or not.
+ * - `error`: the camera or the server could not be used; see the `fayda-error` event.
+ */
+export type LivenessState = 'idle' | 'starting' | 'checking' | 'verifying' | 'done' | 'error';
+
+/** The movements a server may ask for. `look_up` and `look_down` are opt-in on the server. */
+export type LivenessChallenge = 'turn_left' | 'turn_right' | 'closer' | 'look_up' | 'look_down';
+
+/** Guidance from the server while checking, shown under the instruction. */
+export type LivenessHint =
+  | 'NO_FACE'
+  | 'ONE_FACE'
+  | 'COME_CLOSER'
+  | 'MOVE_BACK'
+  | 'CENTRE'
+  | 'TOO_DARK'
+  | 'DIM'
+  | 'LOOK_STRAIGHT'
+  | 'HOLD_STILL'
+  | 'OTHER_WAY'
+  | 'NOT_THAT'
+  | 'AGAIN'
+  | 'ANOTHER'
+  | 'HOLD';
+
+/**
+ * Why a check did not pass, as far as the user is told. The server knows more; it deliberately says
+ * only what helps an honest user try again.
+ */
+export type LivenessReason =
+  /** Too many movements went unanswered in time. */
+  | 'CHALLENGE_TIMEOUT'
+  /** The face did not come back to the middle between movements. */
+  | 'NO_RETURN'
+  /** Movements other than the ones asked for. */
+  | 'WRONG_MOVE'
+  /** The face was never seen straight on. */
+  | 'NO_BASELINE'
+  /** The whole check took too long. */
+  | 'SESSION_TIMEOUT'
+  /** Live, but the card's photo has no usable face, so no comparison was made. */
+  | 'NO_FACE_IN_CARD'
+  /** Any other check failed. */
+  | 'NOT_CONFIRMED';
+
+export type LivenessErrorCode =
+  | 'INSECURE_CONTEXT'
+  | 'CAMERA_UNSUPPORTED'
+  | 'CAMERA_DENIED'
+  | 'CAMERA_NOT_FOUND'
+  | 'CAMERA_IN_USE'
+  | 'CAMERA_FAILED'
+  /** The check could not be started: the server is unreachable or refused. */
+  | 'SERVER_UNAVAILABLE'
+  /** The server stopped taking frames mid-check (expired, restarted, network lost). */
+  | 'SESSION_LOST';
+
+export interface LivenessError {
+  readonly code: LivenessErrorCode;
+  readonly message: string;
+}
+
+/**
+ * One step of the server's check, as a fayda-verify `LivenessGateway` sends it to the browser after
+ * each frame. Only the current movement is ever named: the ones to come stay on the server.
+ */
+export interface LivenessView {
+  readonly state: 'baseline' | 'challenge' | 'neutral' | 'done' | 'failed';
+  /** Movements done so far. */
+  readonly step: number;
+  /** Movements in the check (it can grow when a missed one is replaced). */
+  readonly total: number;
+  readonly hint: LivenessHint | null;
+  /** The movement asked for now, while `state` is `challenge`. */
+  readonly challenge: LivenessChallenge | null;
+  /** How far the movement (or the hold before it) has come: 0 to 1, below 0 the wrong way. */
+  readonly progress: number;
+  /** Time left for the current movement, while `state` is `challenge`. */
+  readonly remainingMs: number | null;
+  /** Why the check ended, when `state` is `failed`. */
+  readonly reason: LivenessReason | null;
+}
+
+/**
+ * The end of a check: the `detail` of the `fayda-liveness` event and what `checkFaydaLiveness`
+ * resolves with.
+ *
+ * ADVISORY ONLY. The server that ran the check keeps its verdict; your server must look it up by
+ * `session` (`gateway.take(session)` in fayda-verify) before acting on it. A page can be made to
+ * fire this event with anything.
+ */
+export interface LivenessOutcome {
+  /** The check's id on your server. */
+  readonly session: string;
+  /** Live, and the same person as the card's photo when the server compared one. */
+  readonly passed: boolean;
+  readonly live: boolean;
+  /** The comparison with the card's photo, or null when none was made. */
+  readonly match: 'strong' | 'weak' | 'none' | null;
+  readonly reason: LivenessReason | null;
+}
+
+/** Settings shared by the `<fayda-liveness>` element (as properties) and `checkFaydaLiveness`. */
+export interface LivenessOptions {
+  /**
+   * Where the server's liveness routes are mounted: `start`, `frame` and `finish` are POSTed below it.
+   * Default `/fayda/liveness`. Use your own origin: frames are personal data.
+   */
+  endpoint?: string;
+  /** UI language: `'en'` or `'am'`. Default: the nearest `lang` attribute, else English. */
+  lang?: string;
+  /** Colours, radii and font: the same theme as `<fayda-capture>`, `--fayda-*` properties included. */
+  theme?: CaptureTheme;
+  /** Replacements for individual UI texts. */
+  strings?: LivenessStringOverrides;
+  /** Extra request headers for every call to `endpoint`, for example a CSRF token. */
+  headers?: Record<string, string>;
+  /** Vibrate briefly as each movement is done, where supported. Default true. */
+  haptics?: boolean;
+  /** Long edge of the frames sent, in pixels, 240 to 960. Default 480. */
+  frameSize?: number;
+  /** JPEG quality of the frames sent, 0.5 to 0.95. Default 0.72. */
+  jpegQuality?: number;
 }
