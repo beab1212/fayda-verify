@@ -6,14 +6,15 @@
     "packages/core",
     "packages/scan",
     "packages/capture",
+    "packages/liveness",
     "packages/fayda-verify"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "npm run build -w @fayda-verify/core && npm run build -w @fayda-verify/scan && npm run build -w @fayda-verify/capture && npm run build -w fayda-verify",
-    "test": "npm run build && npm test -w @fayda-verify/core && npm test -w @fayda-verify/scan && npm test -w @fayda-verify/capture && npm test -w fayda-verify",
+    "build": "npm run build -w @fayda-verify/core && npm run build -w @fayda-verify/scan && npm run build -w @fayda-verify/capture && npm run build -w @fayda-verify/liveness && npm run build -w fayda-verify",
+    "test": "npm run build && npm test -w @fayda-verify/core && npm test -w @fayda-verify/scan && npm test -w @fayda-verify/capture && npm test -w @fayda-verify/liveness && npm test -w fayda-verify",
     "test:core": "npm run build -w @fayda-verify/core && npm test -w @fayda-verify/core",
     "coverage": "npm run coverage -w @fayda-verify/core",
     "fuzz": "npm run fuzz -w @fayda-verify/core",
