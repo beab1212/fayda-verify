@@ -24,6 +24,11 @@
 //   import { kyc } from '@/lib/kyc'; // one FaydaKyc for the whole process
 //   export const runtime = 'nodejs';
 //   export const { GET, POST } = faydaKycRoute(kyc);
+//
+// With the face check, next.config must not bundle the server packages (the engine reads its models
+// from disk and runs worker threads):
+//
+//   serverExternalPackages: ['fayda-verify', '@fayda-verify/core', '@fayda-verify/scan', '@fayda-verify/liveness']
 
 import type { Expectations } from '@fayda-verify/core';
 import type { FaydaKyc } from '../kyc.js';
