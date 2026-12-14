@@ -22,6 +22,7 @@ export type {
   KycDecision,
   KycDecisionCode,
   KycEvent,
+  KycEvidenceOptions,
   KycFaceAttempt,
   KycFaceMatchOptions,
   KycFaceResult,

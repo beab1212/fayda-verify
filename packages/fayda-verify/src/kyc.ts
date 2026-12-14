@@ -37,7 +37,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import Busboy from 'busboy';
 import { FaydaUsageError, type FaydaResult, type Gender } from '@fayda-verify/core';
-import { FaydaVerifier, type ScanOptions } from '@fayda-verify/scan';
+import { faceAsJpeg, FaydaVerifier, photoAsJpeg, type ScanOptions } from '@fayda-verify/scan';
+import { MemoryKycEvidenceStore, type KycEvidence, type KycEvidenceInfo, type KycEvidenceStore, type KycFrameView } from './kyc-evidence.js';
 import { LIVENESS_SESSION_HEADER, LivenessGateway, type LivenessEngineLike, type LivenessGatewayOptions, type LivenessVerdict } from './liveness.js';
 
 export type KycStep = 'card' | 'liveness';
@@ -211,6 +212,23 @@ export interface KycFaceMatchOptions {
   onUnusablePhoto?: 'review' | 'accept' | 'reject';
 }
 
+/**
+ * What to keep for reviewers (read it with `kyc.evidence()` and `kyc.evidenceItem()`). Everything is
+ * kept unless turned off here.
+ */
+export interface KycEvidenceOptions {
+  /** Each card photo, re-encoded as JPEG: upright, at most 1600 px, without metadata (no GPS). Default true. */
+  cardPhotos?: boolean;
+  /** The photo in the verified card's QR code, as JPEG: what the live face was compared with. Default true. */
+  cardFace?: boolean;
+  /** Each face check as the frames the server judged, with their timing and the movement asked for. Default true. */
+  faceVideo?: boolean;
+  /** Frames kept per face check; later ones are not kept. Default 600 (a minute or two). */
+  maxFramesPerCheck?: number;
+  /** Where. Default: in memory, for `ttlMs`, at most 512 MiB in all ({@link MemoryKycEvidenceStore}). */
+  store?: KycEvidenceStore;
+}
+
 export interface FaydaKycOptions<R = unknown> {
   /** The card step: options, or false to leave it out. Default on. */
   card?: KycCardOptions<R> | boolean;
@@ -257,6 +275,12 @@ export interface FaydaKycOptions<R = unknown> {
   onDecision?: (application: KycApplication, req: R | null) => Awaitable<void>;
   /** Called for every event of every application: for an audit log. */
   onEvent?: (event: KycEvent, application: KycApplication) => Awaitable<void>;
+  /**
+   * Keep the card photos, the card's QR photo and each face check's frames, for reviewers. Default
+   * false: no photo, face or frame outlives the check. Personal and biometric data: turn it on only
+   * with a lawful basis, tell applicants (the consent text), and keep it no longer than you need.
+   */
+  evidence?: boolean | KycEvidenceOptions;
 }
 
 /** One request, as an adapter hands it over. */
@@ -475,11 +499,13 @@ export class FaydaKyc<R = unknown> {
   readonly #onDecision: FaydaKycOptions<R>['onDecision'];
   readonly #onEvent: FaydaKycOptions<R>['onEvent'];
   readonly #gateway: LivenessGateway<Ctx<R>> | null;
+  /** What is kept for reviewers, and where; null when nothing is. */
+  readonly #evidence: { store: KycEvidenceStore; cardPhotos: boolean; cardFace: boolean; faceVideo: boolean; maxFrames: number } | null;
   readonly #locks = new Map<string, Promise<void>>();
   /** The card's face, per application, for the face check only. */
   readonly #faces = new Map<string, { face: Uint8Array; expires: number }>();
-  /** Which application each open face check belongs to. */
-  readonly #sessions = new Map<string, { app: string; expires: number }>();
+  /** Which application each open face check belongs to: its attempt, when it started, the frames kept so far. */
+  readonly #sessions = new Map<string, { app: string; expires: number; attempt: number; startedAt: number; frames: number }>();
   /** Events of the request being handled, sent to onEvent once the application is saved. */
   readonly #pending = new Map<string, KycEvent[]>();
   /** Applications with a card photo being checked: one at a time each. */
@@ -492,7 +518,7 @@ export class FaydaKyc<R = unknown> {
   constructor(options: FaydaKycOptions<R> = {}) {
     const o = known(options, 'options', [
       'card', 'liveness', 'faceMatch', 'consent', 'owner', 'cookie', 'store', 'ttlMs', 'maxApplicationsPerOwner', 'maxApplicationsPerCard', 'revealReasons',
-      'csrf', 'allowedOrigins', 'maxConcurrentScans', 'faceTtlMs', 'onDecision', 'onEvent',
+      'csrf', 'allowedOrigins', 'maxConcurrentScans', 'faceTtlMs', 'onDecision', 'onEvent', 'evidence',
     ]);
     const cardOn = o['card'] !== false;
     const livenessOn = o['liveness'] !== false;
@@ -530,6 +556,14 @@ export class FaydaKyc<R = unknown> {
       const st = o['store'] as Partial<KycStore> | null;
       if (st === null || typeof st !== 'object' || (['get', 'save', 'byOwner'] as const).some((m) => typeof st[m] !== 'function')) {
         throw new FaydaUsageError('store must have get, save and byOwner methods');
+      }
+    }
+    const evidenceOn = o['evidence'] !== undefined && o['evidence'] !== false;
+    const ev = evidenceOn ? known(o['evidence'], 'evidence', ['cardPhotos', 'cardFace', 'faceVideo', 'maxFramesPerCheck', 'store']) : {};
+    if (ev['store'] !== undefined) {
+      const st = ev['store'] as Partial<KycEvidenceStore> | null;
+      if (st === null || typeof st !== 'object' || (['put', 'list', 'get', 'delete'] as const).some((m) => typeof st[m] !== 'function')) {
+        throw new FaydaUsageError('evidence.store must have put, list, get and delete methods');
       }
     }
     const verifier = card['verifier'];
@@ -570,10 +604,20 @@ export class FaydaKyc<R = unknown> {
     this.#onDecision = fn('onDecision', o['onDecision']);
     this.#onEvent = fn('onEvent', o['onEvent']);
     this.#store = (o['store'] as KycStore | undefined) ?? new MemoryKycStore({ ttlMs: this.#s.ttl });
+    this.#evidence = evidenceOn
+      ? {
+          store: (ev['store'] as KycEvidenceStore | undefined) ?? new MemoryKycEvidenceStore({ ttlMs: this.#s.ttl }),
+          cardPhotos: bool('evidence.cardPhotos', ev['cardPhotos'], true) && cardOn,
+          cardFace: bool('evidence.cardFace', ev['cardFace'], true) && cardOn,
+          faceVideo: bool('evidence.faceVideo', ev['faceVideo'], true) && livenessOn,
+          maxFrames: count('evidence.maxFramesPerCheck', ev['maxFramesPerCheck'], 600),
+        }
+      : null;
+    const includeFace = faceMatchOn || this.#evidence?.cardFace === true;
     this.#verifier = !cardOn
       ? null
       : ((verifier as FaydaVerifier | undefined) ??
-        new FaydaVerifier({ ...((card['verify'] as ScanOptions | undefined) ?? {}), includeFace: faceMatchOn, allowPdf: this.#s.allowPdf, maxInputBytes: this.#s.maxFileSize }));
+        new FaydaVerifier({ ...((card['verify'] as ScanOptions | undefined) ?? {}), includeFace, allowPdf: this.#s.allowPdf, maxInputBytes: this.#s.maxFileSize }));
     this.#gateway = livenessOn
       ? new LivenessGateway<Ctx<R>>({
           ...(limits as NonNullable<KycLivenessOptions['limits']>),
@@ -631,6 +675,28 @@ export class FaydaKyc<R = unknown> {
   async applicationFor(req: R): Promise<KycApplication | null> {
     const owner = this.#owner !== undefined ? await this.#userOwner(req) : this.#cookieOwner(headersOf(req), secureOf(req));
     return owner === null ? null : this.#latest(owner);
+  }
+
+  /**
+   * The evidence kept for an application (with `evidence` on), without bytes, in the order it was
+   * kept; empty otherwise. For your reviewers only, behind your own authentication: these are photos
+   * of the applicant and their card.
+   */
+  async evidence(id: string): Promise<KycEvidenceInfo[]> {
+    if (this.#evidence === null || typeof id !== 'string' || id === '') return [];
+    return (await this.#evidence.store.list(id)).filter((e) => e.application === id);
+  }
+
+  /** One piece of an application's evidence, with its bytes (a JPEG), or null. */
+  async evidenceItem(id: string, item: string): Promise<KycEvidence | null> {
+    if (this.#evidence === null || typeof id !== 'string' || typeof item !== 'string' || id === '' || item === '') return null;
+    const found = await this.#evidence.store.get(id, item);
+    return found !== null && found.application === id && found.id === item ? found : null;
+  }
+
+  /** Forgets an application's evidence, e.g. once it is decided and your retention period is over. */
+  async forgetEvidence(id: string): Promise<void> {
+    if (this.#evidence !== null && typeof id === 'string' && id !== '') await this.#evidence.store.delete(id);
   }
 
   /** A reviewer's decision on an application waiting for review. */
@@ -795,6 +861,7 @@ export class FaydaKyc<R = unknown> {
         const fan = result.error === null && result.signature.signatureValid === true ? result.fields.fan : null;
         this.#cardChecked(app, result, fan === null ? [] : await this.#othersWithCard(fan, app.id));
         const verified = app.card.attempts.at(-1)?.ok === true;
+        await this.#keepCard(app, upload.file, verified ? result.face?.bytes : undefined);
         await this.#save(app, req, false);
         if (verified && fan !== null) this.#indexCard(fan, app.id);
         return reply(verified ? 200 : 422, { application: this.#view(app) });
@@ -814,7 +881,11 @@ export class FaydaKyc<R = unknown> {
     const key = owner.key;
     const call = { step, body: request.body, contentType: request.headers['content-type'] ?? null, session: request.headers[LIVENESS_SESSION_HEADER] ?? null };
     const answer = (out: { status: number; body: Readonly<Record<string, unknown>> }): KycReply => reply(out.status, { ...out.body });
-    if (step === 'frame') return answer(await gateway.handle(call, { owner: key, app: null, req }));
+    if (step === 'frame') {
+      const out = await gateway.handle(call, { owner: key, app: null, req });
+      if (out.status === 200 && call.session !== null) this.#keepFrame(call.session, request.body, out.body);
+      return answer(out);
+    }
     if (step === 'start') {
       const first = await this.#latest(key);
       if (first === null) return refuse(409, 'NO_APPLICATION');
@@ -920,8 +991,59 @@ export class FaydaKyc<R = unknown> {
     if (app === null) throw new Error('a face check started without its application');
     const n = app.liveness.attempts.length + 1;
     app.liveness.attempts.push({ n, session, cardAttempt: currentCard(app), startedAt: now(), finishedAt: null, result: 'started' });
-    this.#sessions.set(session, { app: app.id, expires: Date.now() + CHECK_MAX_MS });
+    this.#sessions.set(session, { app: app.id, expires: Date.now() + CHECK_MAX_MS, attempt: n, startedAt: Date.now(), frames: 0 });
     this.#event(app, 'liveness.started', { attempt: n, session });
+  }
+
+  // ---- evidence for reviewers (with `evidence` on) ---------------------------------------------
+
+  /**
+   * Keeps the latest card photo, re-encoded, and the verified card's QR photo. A photo that cannot be
+   * re-encoded, or a store that fails, leaves an `evidence.not_kept` event instead.
+   */
+  async #keepCard(app: KycApplication, file: Uint8Array | null, face: Uint8Array | undefined): Promise<void> {
+    const ev = this.#evidence;
+    const attempt = app.card.attempts.at(-1)?.n;
+    if (ev === null || attempt === undefined) return;
+    const keep = async (kind: 'card-photo' | 'card-face', make: () => Promise<Uint8Array>): Promise<void> => {
+      try {
+        const bytes = await make();
+        const id = `card-${attempt}-${kind === 'card-photo' ? 'photo' : 'face'}`;
+        await ev.store.put({ id, application: app.id, kind, attempt, session: null, index: null, offsetMs: null, at: now(), contentType: 'image/jpeg', size: bytes.length, view: null, bytes });
+      } catch {
+        this.#event(app, 'evidence.not_kept', { kind, attempt });
+      }
+    };
+    if (ev.cardPhotos && file !== null && fileKind(file) === 'image') await keep('card-photo', () => photoAsJpeg(file));
+    if (ev.cardFace && face !== undefined && face.length > 0) await keep('card-face', () => faceAsJpeg(face));
+  }
+
+  /** Keeps a frame the face check accepted, with its time in the check and what the check was asking for. Never holds the check up. */
+  #keepFrame(session: string, body: unknown, shown: Readonly<Record<string, unknown>>): void {
+    const ev = this.#evidence;
+    const open = this.#sessions.get(session);
+    if (ev === null || !ev.faceVideo || open === undefined || !(body instanceof Uint8Array) || open.frames >= ev.maxFrames) return;
+    const index = open.frames++;
+    const item: KycEvidence = {
+      id: `face-${open.attempt}-${String(index).padStart(4, '0')}`,
+      application: open.app,
+      kind: 'face-frame',
+      attempt: open.attempt,
+      session,
+      index,
+      offsetMs: Date.now() - open.startedAt,
+      at: now(),
+      contentType: 'image/jpeg',
+      size: body.length,
+      view: frameView(shown),
+      bytes: body,
+    };
+    try {
+      const put = ev.store.put(item);
+      if (put instanceof Promise) put.catch(() => undefined); // a store that fails loses this frame, never the check
+    } catch {
+      // as above
+    }
   }
 
   /** The verdict of a face check, before the browser hears anything: recorded first, then acted on. */
@@ -1234,6 +1356,14 @@ function currentCard(app: KycApplication): number | null {
  * (`X-Forwarded-Proto`). Trusting that header here only ever makes the cookie stricter (Secure,
  * __Host-): a client that forges it over plain HTTP only stops its own cookie from working.
  */
+/** What the face check showed when a frame arrived (the gateway's public view): kept with the frame. */
+function frameView(v: Readonly<Record<string, unknown>>): KycFrameView | null {
+  if (typeof v['state'] !== 'string') return null;
+  const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+  const text = (x: unknown): string | null => (typeof x === 'string' ? x : null);
+  return { state: v['state'], step: num(v['step']), total: num(v['total']), challenge: text(v['challenge']), hint: text(v['hint']) };
+}
+
 function requestSecure(request: KycRequest): boolean {
   return request.secure === true || /^https\b/i.test(request.headers['x-forwarded-proto'] ?? '');
 }
