@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { FaydaUsageError } from '@fayda-verify/core';
-import { faceAsJpeg, FaydaVerifier, scanFayda, verifyFaydaImage } from '../src/index.js';
+import { faceAsJpeg, FaydaVerifier, photoAsJpeg, scanFayda, verifyFaydaImage } from '../src/index.js';
 import { card, DEGRADATIONS, pdfBlank, pdfWithImageQr, pdfWithVectorQr, qrPng, TEST_KEY_A } from './cards.js';
 
 const opts = { publicKeys: TEST_KEY_A };
@@ -159,6 +159,26 @@ test('face extraction through the scanner, and JPEG re-encoding in memory', asyn
   assert.equal(meta.format, 'jpeg');
   assert.equal(meta.width, 64);
   await assert.rejects(faceAsJpeg(r.face, { size: 1 }), FaydaUsageError);
+});
+
+test('photoAsJpeg: upright, within maxEdge, and without metadata (no EXIF, no GPS)', async () => {
+  // A 1200x800 photo taken "sideways" (EXIF orientation 6: rotate 90° to view), with a GPS position.
+  const photo = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#7a9' } })
+    .jpeg()
+    .withMetadata({ orientation: 6, exif: { IFD0: { Make: 'PhoneMaker', Model: 'Phone 9' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '9/1 1/1 30/1' } } })
+    .toBuffer();
+  assert.ok((await sharp(photo).metadata()).exif, 'the input carries EXIF');
+  const out = await photoAsJpeg(new Uint8Array(photo), { maxEdge: 600 });
+  const meta = await sharp(out).metadata();
+  assert.equal(meta.format, 'jpeg');
+  assert.deepEqual([meta.width, meta.height], [400, 600], 'turned upright, then fitted inside 600 px');
+  assert.equal(meta.exif, undefined, 'no EXIF');
+  assert.equal(meta.orientation, undefined);
+  assert.equal(Buffer.from(out).includes('PhoneMaker'), false);
+  const small = await photoAsJpeg(new Uint8Array(await sharp({ create: { width: 100, height: 50, channels: 3, background: '#000' } }).png().toBuffer()));
+  assert.equal((await sharp(small).metadata()).width, 100, 'never enlarged');
+  await assert.rejects(photoAsJpeg(new Uint8Array(photo), { maxEdge: 1 }), FaydaUsageError);
+  await assert.rejects(photoAsJpeg(new Uint8Array([1, 2, 3])), 'not an image');
 });
 
 test('offline and zero persistence: no network attempts, no temp files', async () => {
