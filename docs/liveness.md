@@ -49,6 +49,7 @@ Or embed the element:
 | `frameSize` | `480` | Long edge of the frames sent (240 to 960). |
 | `jpegQuality` | `0.72` | |
 | `haptics` | `true` | A short vibration as each movement is done. |
+| `showOutcome` | `true` | With `false` (attribute `no-outcome`), the done screen only says the check is complete and offers Continue; your page shows what your server decided. Use it when a person reviews what the checks could not settle, or when the result is not the user's to see. |
 | `closable`, `autostart` | | As for `<fayda-capture>`. `checkFaydaLiveness` sets both. |
 
 Events: `fayda-liveness` fires when the check ends; its detail is `{ session, passed, live, match, reason }`. `fayda-done` fires when the user taps Continue after a check that passed. The element also fires `fayda-cancel`, `fayda-error` (camera or server: `SERVER_UNAVAILABLE`, `SESSION_LOST`, or a camera code), `fayda-state` and `fayda-hint`.
@@ -95,7 +96,35 @@ export const runtime = 'nodejs';
 export const POST = faydaLivenessRoute(liveness);
 ```
 
-`onVerdict(verdict, req)` is called once per finished check, before the browser hears the result. Use it instead of `take()` to write the verdict into your own session. `liveness.close()` stops the engine's worker threads.
+`onVerdict(verdict, req)` is called once per finished check, before the browser hears the result. Use it instead of `take()` to write the verdict into your own session. `onStart({ session, owner, cardSupplied }, req)` is called when a check starts, before the browser hears its session id, so every attempt can be on your record from its first moment, including the ones never finished. `liveness.close()` stops the engine's worker threads.
+
+### Recording every attempt, and reviewing a mismatch
+
+In a regulated flow you usually want two things:
+
+- every attempt on the record, each with its own session;
+- an applicant whose face did not match never told so: the case goes to a person instead.
+
+Use the two hooks and a hidden outcome:
+
+```js
+const liveness = new LivenessGateway({
+  owner: (req) => req.session.applicationId,
+  onStart: ({ session }, req) => db.faceAttempts.insert({ application: req.session.applicationId, session, startedAt: new Date() }),
+  onVerdict: async (v, req) => {
+    await db.faceAttempts.update({ session: v.session }, { passed: v.passed, live: v.live, match: v.match, reason: v.reason, finishedAt: new Date() });
+    if (v.live && v.match?.level === 'none') await db.applications.update(req.session.applicationId, { status: 'review', code: 'FACE_MISMATCH' });
+    else if (v.passed) await db.applications.update(req.session.applicationId, { status: 'approved' });
+  },
+});
+```
+
+```js
+await checkFaydaLiveness({ endpoint: '/kyc/liveness', showOutcome: false }); // ends on "Face check complete"
+const status = await (await fetch('/kyc/status')).json();                  // what your server decided
+```
+
+Both hooks run before the browser is answered, so the record exists before the person sees anything. `showOutcome: false` only changes what the page shows. To keep the result from the browser altogether, give the gateway `revealOutcome: false`: `finish` then answers with `passed`, `live`, `match` and `reason` all null, and the element ends on the neutral screen by itself.
 
 ### The verdict
 
@@ -110,7 +139,8 @@ export const POST = faydaLivenessRoute(liveness);
 - **Gateway:**
   - `cardFace(req)` supplies the face per request instead of `attachCard`.
   - `requireCard: true` refuses to start a check without a card face (409).
-  - Limits: `maxFrameBytes` (600 KiB), `maxFrames` (3000), `maxSessions` (1000), `sessionTtlMs` (2 min idle), `resultTtlMs` (10 min).
+  - `revealOutcome: false` keeps the result on the server (see above).
+  - Limits: `maxFrameBytes` (600 KiB), `maxFrames` (3000), `maxSessions` (1000), `sessionTtlMs` (2 min idle), `resultTtlMs` (10 min). One frame per check at a time: a frame sent while another is with the engine gets 429 `FRAME_IN_PROGRESS` (`<fayda-liveness>` sends one at a time).
 - **Engine,** through `engineOptions`:
   - `challenges`: movements per check, 1 to 8 (default 3). Four makes a lucky replay rarer.
   - `pool`: the movements to draw from (default turn left, turn right, closer).
