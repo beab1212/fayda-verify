@@ -1,6 +1,7 @@
-// Request plumbing shared by the face liveness adapters (Express, Fastify, Next.js).
+// Request plumbing shared by the face liveness and identity check adapters (Express, Fastify, Next.js).
 
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
+import { headersOf, type FaydaKyc, type KycReply, type KycRequest } from '../kyc.js';
 import { LIVENESS_SESSION_HEADER, LIVENESS_STEPS, type LivenessCall, type LivenessReply, type LivenessStep } from '../liveness.js';
 
 /** The step a URL path ends with (`/fayda/liveness/frame?x=1` gives `frame`), or null. */
@@ -57,6 +58,20 @@ export function readNode(req: IncomingMessage & { body?: unknown }, limit: numbe
 export async function nodeCall(req: IncomingMessage & { body?: unknown }, step: LivenessStep, limit: number): Promise<LivenessCall> {
   const { body, tooLarge } = await readNode(req, limit);
   return { step, body, contentType: headerOf(req.headers, 'content-type'), session: headerOf(req.headers, LIVENESS_SESSION_HEADER), tooLarge };
+}
+
+/** Reads a Node request into a {@link KycRequest}. `path` is the URL as the adapter sees it. */
+export async function nodeKycRequest(kyc: Pick<FaydaKyc, 'limitFor'>, req: IncomingMessage & { body?: unknown; secure?: boolean }, path: string): Promise<KycRequest> {
+  const method = req.method ?? 'GET';
+  const { body, tooLarge } = method === 'POST' ? await readNode(req, kyc.limitFor(method, path)) : { body: null, tooLarge: false };
+  const secure = req.secure === true || (req.socket as { encrypted?: boolean } | undefined)?.encrypted === true;
+  return { method, path, headers: headersOf(req), body, tooLarge, secure };
+}
+
+export function sendKyc(res: ServerResponse, out: KycReply): void {
+  const body = JSON.stringify(out.body);
+  res.writeHead(out.status, { ...out.headers, 'content-length': Buffer.byteLength(body) });
+  res.end(body);
 }
 
 export function sendNode(res: ServerResponse, out: LivenessReply): void {

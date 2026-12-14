@@ -16,8 +16,17 @@
 //   import { liveness } from '@/lib/liveness'; // one LivenessGateway for the whole process
 //   export const runtime = 'nodejs';
 //   export const POST = faydaLivenessRoute(liveness);
+//
+// faydaKycRoute serves the whole identity check of a FaydaKyc (see ../kyc.ts):
+//
+//   // app/kyc/[...fayda]/route.ts
+//   import { faydaKycRoute } from 'fayda-verify/next';
+//   import { kyc } from '@/lib/kyc'; // one FaydaKyc for the whole process
+//   export const runtime = 'nodejs';
+//   export const { GET, POST } = faydaKycRoute(kyc);
 
 import type { Expectations } from '@fayda-verify/core';
+import type { FaydaKyc } from '../kyc.js';
 import { LIVENESS_SESSION_HEADER, type LivenessCall, type LivenessGateway } from '../liveness.js';
 import { stepOf } from './liveness-shared.js';
 import { handleUpload, resolveAdapter, statusFor, type AdapterOptions, type Upload } from './shared.js';
@@ -92,4 +101,12 @@ export function faydaLivenessRoute(gateway: LivenessGateway<Request>): (req: Req
     const out = await gateway.handle(call, req);
     return respond(out.status, out.body);
   };
+}
+
+/**
+ * `GET` and `POST` handlers for a catch-all route (`app/kyc/[...fayda]/route.ts`), answering
+ * everything `<fayda-kyc>` asks for through a {@link FaydaKyc}.
+ */
+export function faydaKycRoute(kyc: FaydaKyc<Request>): { GET: (req: Request) => Promise<Response>; POST: (req: Request) => Promise<Response> } {
+  return { GET: kyc.fetch, POST: kyc.fetch };
 }

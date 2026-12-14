@@ -8,12 +8,14 @@
 //     res.status(req.fayda.signatureValid ? 200 : 422).json(req.fayda);
 //   });
 //
-// faydaLivenessExpress mounts the face liveness routes of a LivenessGateway (see ../liveness.ts).
+// faydaLivenessExpress mounts the face liveness routes of a LivenessGateway (see ../liveness.ts), and
+// faydaKycExpress the whole identity check of a FaydaKyc (see ../kyc.ts).
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Expectations } from '@fayda-verify/core';
+import { kycRouteOf, type FaydaKyc } from '../kyc.js';
 import type { LivenessGateway } from '../liveness.js';
-import { nodeCall, sendNode, stepOf } from './liveness-shared.js';
+import { nodeCall, nodeKycRequest, sendKyc, sendNode, stepOf } from './liveness-shared.js';
 import { handleUpload, readMultipart, resolveAdapter, type AdapterOptions, type AdapterOutput } from './shared.js';
 
 export type { AdapterMode, AdapterOptions, AdapterOutput } from './shared.js';
@@ -66,6 +68,27 @@ export function faydaLivenessExpress<R extends IncomingMessage = IncomingMessage
     nodeCall(req, step, gateway.limitFor(step))
       .then((call) => gateway.handle(call, req))
       .then((out) => sendNode(res, out))
+      .catch(next);
+  };
+}
+
+/**
+ * The identity check's routes, as middleware: answers what `<fayda-kyc>` asks for below the mount
+ * point and passes anything else on. Needs no body parser; one that ran already is fine.
+ *
+ *   const kyc = new FaydaKyc({ card: { minAge: 18 }, onDecision: (application) => save(application) });
+ *   app.use('/kyc', faydaKycExpress(kyc));
+ */
+export function faydaKycExpress<R extends IncomingMessage = IncomingMessage>(kyc: FaydaKyc<R>): (req: R, res: ServerResponse, next: Next) => void {
+  return (req, res, next) => {
+    const path = req.url ?? '';
+    if (kycRouteOf(req.method ?? 'GET', path) === null) {
+      next();
+      return;
+    }
+    nodeKycRequest(kyc, req, path)
+      .then((request) => kyc.handle(request, req))
+      .then((out) => sendKyc(res, out))
       .catch(next);
   };
 }

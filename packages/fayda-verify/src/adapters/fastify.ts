@@ -6,10 +6,12 @@
 //   await app.register(faydaFastify, { mode: 'predicate' });
 //   app.post('/kyc/fayda', async (req, reply) => reply.code(req.fayda.signatureValid ? 200 : 422).send(req.fayda));
 //
-// faydaLivenessFastify registers the face liveness routes of a LivenessGateway (see ../liveness.ts).
+// faydaLivenessFastify registers the face liveness routes of a LivenessGateway (see ../liveness.ts), and
+// faydaKycFastify the whole identity check of a FaydaKyc (see ../kyc.ts).
 
 import type { IncomingMessage } from 'node:http';
 import { FaydaUsageError, type Expectations } from '@fayda-verify/core';
+import { FaydaKyc, headersOf } from '../kyc.js';
 import { LIVENESS_SESSION_HEADER, LIVENESS_STEPS, LivenessGateway } from '../liveness.js';
 import { headerOf } from './liveness-shared.js';
 import { handleUpload, readMultipart, resolveAdapter, type AdapterOptions, type AdapterOutput } from './shared.js';
@@ -105,6 +107,71 @@ export function faydaLivenessFastify(fastify: FastifyRoutesLike, opts: FaydaLive
         return reply.code(out.status).header('cache-control', 'no-store').send(out.body);
       });
     }
+    done();
+  } catch (e) {
+    done(e as Error);
+  }
+}
+
+/** A Fastify request as the identity check's routes see it (and as `owner()` and the hooks receive it). */
+export interface FastifyKycRequest extends FastifyLivenessRequest {
+  method: string;
+  url: string;
+  protocol?: string;
+}
+
+/** The subset of the Fastify instance API the identity check plugin uses, typed structurally. */
+interface FastifyKycRoutesLike {
+  removeAllContentTypeParsers(): unknown;
+  addContentTypeParser(type: string, opts: { parseAs: 'buffer'; bodyLimit: number }, fn: (req: unknown, body: Buffer, done: (err: Error | null, body?: unknown) => void) => void): unknown;
+  route(opts: { method: string[]; url: string; bodyLimit: number; handler: (req: FastifyKycRequest, reply: FastifyReplyLike) => Promise<unknown> }): unknown;
+  setErrorHandler(fn: (err: { statusCode?: number; code?: string }, req: unknown, reply: FastifyReplyLike & { log?: { error(o: unknown): void } }) => unknown): unknown;
+}
+
+export interface FaydaKycFastifyOptions<R extends FastifyKycRequest = FastifyKycRequest> {
+  kyc: FaydaKyc<R>;
+}
+
+/**
+ * Registers the identity check's routes for a {@link FaydaKyc}. Give it the prefix `<fayda-kyc>`'s
+ * `endpoint` points at:
+ *
+ *   await app.register(faydaKycFastify, { kyc, prefix: '/kyc' });
+ *
+ * The plugin is encapsulated: its body parsers (raw, with the check's own size limits) apply to its
+ * own routes only.
+ */
+export function faydaKycFastify(fastify: FastifyKycRoutesLike, opts: FaydaKycFastifyOptions, done: (err?: Error) => void): void {
+  try {
+    const kyc = opts?.kyc;
+    if (!(kyc instanceof FaydaKyc)) throw new FaydaUsageError('kyc must be a FaydaKyc');
+    fastify.removeAllContentTypeParsers();
+    const raw = (type: string, path: string): void => {
+      fastify.addContentTypeParser(type, { parseAs: 'buffer', bodyLimit: kyc.limitFor('POST', path) }, (_req, body, finish) => finish(null, body));
+    };
+    raw('application/json', '/application');
+    raw('multipart/form-data', '/card');
+    raw('image/jpeg', '/liveness/frame');
+    const handler = async (req: FastifyKycRequest, reply: FastifyReplyLike): Promise<unknown> => {
+      const body = req.body instanceof Uint8Array ? req.body : null;
+      const out = await kyc.handle({ method: req.method, path: req.url, headers: headersOf(req), body, secure: req.protocol === 'https' }, req);
+      reply.code(out.status);
+      for (const [name, value] of Object.entries(out.headers)) reply.header(name, value);
+      return reply.send(out.body);
+    };
+    // Each route's own size limit, whatever the body's type claims.
+    const route = (method: string[], url: string): void => void fastify.route({ method, url, bodyLimit: kyc.limitFor('POST', url), handler });
+    route(['GET'], '/config');
+    route(['GET', 'POST'], '/application');
+    route(['POST'], '/card');
+    for (const step of LIVENESS_STEPS) route(['POST'], `/liveness/${step}`);
+    // Errors as codes, never as messages: a failing store or hook must not show its insides.
+    fastify.setErrorHandler((err, _req, reply) => {
+      const status = typeof err.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
+      if (status === 500) reply.log?.error(err);
+      const code = status === 413 ? 'TOO_LARGE' : status === 415 ? 'UNSUPPORTED_TYPE' : status === 500 ? 'INTERNAL' : 'BAD_REQUEST';
+      return reply.code(status).header('cache-control', 'no-store').send({ error: code });
+    });
     done();
   } catch (e) {
     done(e as Error);
