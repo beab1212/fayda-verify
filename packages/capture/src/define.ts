@@ -1,8 +1,9 @@
-// Side-effect entry: `import '@fayda-verify/capture/define'` registers <fayda-capture> and <fayda-liveness>.
+// Side-effect entry: `import '@fayda-verify/capture/define'` registers <fayda-capture>, <fayda-liveness> and <fayda-kyc>.
 
-import { defineFaydaCapture, defineFaydaLiveness } from './index.js';
+import { defineFaydaCapture, defineFaydaKyc, defineFaydaLiveness } from './index.js';
 
 defineFaydaCapture();
 defineFaydaLiveness();
+defineFaydaKyc();
 
 export * from './index.js';

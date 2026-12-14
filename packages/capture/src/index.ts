@@ -9,9 +9,13 @@
 // decides (fayda-verify's LivenessGateway, in front of a liveness engine); the element only shows
 // what the server says.
 //
+// <fayda-kyc> (or startFaydaKyc()): the whole identity check, consent, card and face, in front of
+// fayda-verify's FaydaKyc. The server decides the steps and the outcome; the element shows them.
+//
 // Not affiliated with or endorsed by the National ID Program (NIDP).
 
 import { FaydaCaptureElement } from './element.js';
+import { FaydaKycElement } from './kyc.js';
 import { FaydaLivenessElement } from './liveness.js';
 import type { CaptureError, CaptureState, FaydaCapture, HintCode, LivenessOutcome } from './types.js';
 
@@ -23,6 +27,13 @@ export type { FaydaLivenessEventMap } from './liveness.js';
 export { checkFaydaLiveness } from './liveness-modal.js';
 export type { CheckLivenessOptions } from './liveness-modal.js';
 export { BUILT_IN_LIVENESS_STRINGS, resolveLivenessStrings } from './liveness-strings.js';
+export { FaydaKycElement, KYC_HEADER } from './kyc.js';
+export type { FaydaKycEventMap, KycError, KycOptions } from './kyc.js';
+export { startFaydaKyc } from './kyc-modal.js';
+export type { StartKycOptions } from './kyc-modal.js';
+export { BUILT_IN_KYC_STRINGS, resolveKycStrings } from './kyc-strings.js';
+export type { KycStringOverrides, KycStrings } from './kyc-strings.js';
+export type { KycApplicationView, KycCardCode, KycConfig, KycOutcomeStatus, KycResult, KycStatus, KycStep } from './kyc-view.js';
 export type { LivenessStringOverrides, LivenessStrings, Say } from './liveness-strings.js';
 export { FaydaCaptureError, FaydaLivenessError } from './errors.js';
 export { CaptureGate, DEFAULT_GATE_OPTIONS } from './gate.js';
@@ -60,10 +71,24 @@ export function defineFaydaLiveness(tagName = 'fayda-liveness'): void {
   }
 }
 
+/**
+ * Registers the identity check element, by default as `<fayda-kyc>`, and the two it uses. Safe to
+ * call more than once, and a no-op where custom elements do not exist (server-side rendering).
+ */
+export function defineFaydaKyc(tagName = 'fayda-kyc'): void {
+  if (typeof customElements === 'undefined') return;
+  defineFaydaCapture();
+  defineFaydaLiveness();
+  if (customElements.get(tagName) === undefined) {
+    customElements.define(tagName, tagName === 'fayda-kyc' ? FaydaKycElement : class extends FaydaKycElement {});
+  }
+}
+
 declare global {
   interface HTMLElementTagNameMap {
     'fayda-capture': FaydaCaptureElement;
     'fayda-liveness': FaydaLivenessElement;
+    'fayda-kyc': FaydaKycElement;
   }
   interface HTMLElementEventMap {
     'fayda-capture': CustomEvent<FaydaCapture>;

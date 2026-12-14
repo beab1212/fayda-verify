@@ -3,6 +3,6 @@
 //   <script type="module" src="/vendor/fayda-capture.js"></script>
 //   <fayda-capture></fayda-capture>
 //
-// Loading the file registers <fayda-capture> and <fayda-liveness>. It also exports everything the package does.
+// Loading the file registers <fayda-capture>, <fayda-liveness> and <fayda-kyc>. It also exports everything the package does.
 
 export * from './define.js';
