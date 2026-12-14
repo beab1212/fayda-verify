@@ -19,6 +19,7 @@ Each step can be turned off. What happens on each outcome is an option: for exam
 - [Configuration](#configuration)
 - [Decisions](#decisions)
 - [Acting on the result](#acting-on-the-result)
+- [Evidence for reviewers](#evidence-for-reviewers)
 - [The page](#the-page)
 - [Your own user interface, or a mobile app](#your-own-user-interface-or-a-mobile-app)
 - [Security](#security)
@@ -159,6 +160,7 @@ With `'retry'`, the attempt counts, and the applicant is told only that the chec
 | `faceTtlMs` | 30 minutes | How long the card's face is held for the face check. After that, the card is asked for again. |
 | `onDecision(application, req)` | | Each decision, by the checks (with the request) or by a reviewer (`req` is null) |
 | `onEvent(event, application)` | | Every event of every application, for an audit log |
+| `evidence` | `false` | Keep the card photos, the card's QR photo and each face check as a video, for reviewers. `true`, or `{ cardPhotos, cardFace, faceVideo, maxFramesPerCheck, store }` (see [Evidence for reviewers](#evidence-for-reviewers)). |
 
 A few setups:
 
@@ -248,6 +250,43 @@ new FaydaKyc({ store });
 ```
 
 Return copies, not live objects. Requests on one application are serialised within the process, but not across processes: run one.
+
+## Evidence for reviewers
+
+A reviewer deciding a face that did not match needs to see the face. With `evidence` on, `FaydaKyc` keeps what the checks looked at:
+
+| Kept | Id | What it is |
+|---|---|---|
+| Each card photo | `card-<n>-photo` | The photo as sent, re-encoded as JPEG: upright, at most 1600 px, without metadata (no EXIF, no GPS position). Not for a PDF or QR text. |
+| The card's QR photo | `card-<n>-face` | The photo in the verified card's QR code, as JPEG: what the live face was compared with |
+| Each face check, as a video | `face-<n>-<frame>` | Every frame the server judged (JPEG), with `offsetMs` since the check started and `view`: what the check was asking for then (`state`, `challenge` such as `turn_left`, `step`, `hint`) |
+
+```js
+const kyc = new FaydaKyc({ evidence: true }); // or { cardPhotos, cardFace, faceVideo, maxFramesPerCheck: 600, store }
+
+await kyc.evidence(applicationId);              // [{ id, kind, attempt, session, index, offsetMs, view, at, size }]: no bytes
+await kyc.evidenceItem(applicationId, 'face-1-0012'); // { …, contentType: 'image/jpeg', bytes }, or null
+await kyc.forgetEvidence(applicationId);        // when your retention period is over
+```
+
+A face check's frames are its video: show them in order, each for the gap to the next `offsetMs`. The application's `liveness.attempts[n].session` matches each frame's `session`, and `cardAttempt` names the `card-<n>-face` that check was compared with.
+
+These are functions, not routes. Nothing of the evidence ever reaches the applicant's routes. Serve it to your reviewers yourself, behind their authentication:
+
+```js
+// Express, behind your back office's login
+app.get('/desk/evidence/:id/:item', requireReviewer, async (req, res) => {
+  const e = await kyc.evidenceItem(req.params.id, req.params.item);
+  if (!e) return res.sendStatus(404);
+  res.set({ 'content-type': e.contentType, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }).send(Buffer.from(e.bytes));
+});
+```
+
+- **Where it is kept:** the default store keeps evidence in memory for `ttlMs`, at most 512 MiB in all. When full, it drops the evidence of the application recorded longest ago, never that of the application being recorded. To keep it in object storage or a database, give `evidence.store` with `put(item)`, `list(applicationId)` (without bytes), `get(applicationId, id)` and `delete(applicationId)`.
+- **It never slows the check:** frames are written without making the face check wait, and a store that fails loses those frames, not the check. A card photo that cannot be kept leaves an `evidence.not_kept` event on the application.
+- **What is not kept:** a frame the check refused (another user's, sent in parallel, not a JPEG, too large) is not kept, and neither is one sent after the check ended. Neither is a frame beyond `maxFramesPerCheck`.
+
+It is personal and biometric data. Turn it on only with a lawful basis, and say so in the consent text (`strings.consent`) and your privacy notice. Keep it no longer than you need, and serve it only to reviewers, never cached.
 
 ## The page
 
@@ -348,4 +387,4 @@ What is left to you:
 
 ## Privacy
 
-An application holds what the check needs: the card's name, sex, date of birth and FAN, the outcome of each attempt, and a timeline of codes. It never holds the card photo, the face or a frame. The card's face is held in memory, for the face check only, for `faceTtlMs` at most, and dropped at the decision. Nothing is logged. The memory store forgets applications after `ttlMs`. With your own store, your retention rules apply. Consent is recorded with its time (`consentAt`): give it your own words through `strings.consent`, and link your privacy notice with `privacyUrl`.
+An application holds what the check needs: the card's name, sex, date of birth and FAN, the outcome of each attempt, and a timeline of codes. It never holds the card photo, the face or a frame. By default, none of them is kept anywhere: the card's face is held in memory, for the face check only, for `faceTtlMs` at most, and dropped at the decision. With [`evidence`](#evidence-for-reviewers) on, the card photos (without their metadata), the card's QR photo and the face check frames are kept for reviewers until `ttlMs` or `forgetEvidence()`. Nothing is logged. The memory store forgets applications after `ttlMs`. With your own store, your retention rules apply. Consent is recorded with its time (`consentAt`): give it your own words through `strings.consent`, and link your privacy notice with `privacyUrl`.
