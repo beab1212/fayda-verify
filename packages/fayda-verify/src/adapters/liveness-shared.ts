@@ -16,18 +16,23 @@ export function headerOf(headers: IncomingHttpHeaders, name: string): string | n
 }
 
 /**
- * Reads a Node request into a {@link LivenessCall}: a body a framework already parsed (express.json,
- * express.raw), or the stream itself, up to `limit` bytes.
+ * Reads a Node request's body: one a framework already parsed (express.json, express.raw), or the
+ * stream itself, up to `limit` bytes.
  */
-export function nodeCall(req: IncomingMessage & { body?: unknown }, step: LivenessStep, limit: number): Promise<LivenessCall> {
-  const base = { step, contentType: headerOf(req.headers, 'content-type'), session: headerOf(req.headers, LIVENESS_SESSION_HEADER) };
-  if (req.body !== undefined && req.body !== null && (req.readableEnded || !req.readable)) {
-    if (req.body instanceof Uint8Array) return Promise.resolve({ ...base, body: req.body, tooLarge: req.body.length > limit });
-    if (typeof req.body === 'object') return Promise.resolve({ ...base, body: req.body });
+export function readNode(req: IncomingMessage & { body?: unknown }, limit: number): Promise<{ body: Uint8Array | object | null; tooLarge: boolean }> {
+  if (req.readableEnded || !req.readable) {
+    // Another middleware read the stream already: use what it made of it, never wait on the stream.
+    const b = req.body;
+    if (b instanceof Uint8Array) return Promise.resolve({ body: b, tooLarge: b.length > limit });
+    if (typeof b === 'string') {
+      const bytes = new Uint8Array(Buffer.from(b));
+      return Promise.resolve({ body: bytes, tooLarge: bytes.length > limit });
+    }
+    return Promise.resolve({ body: typeof b === 'object' && b !== null ? b : null, tooLarge: false });
   }
   if (Number(headerOf(req.headers, 'content-length') ?? '0') > limit) {
     req.resume(); // discard the body; the answer can go out before it has arrived
-    return Promise.resolve({ ...base, body: null, tooLarge: true });
+    return Promise.resolve({ body: null, tooLarge: true });
   }
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -40,12 +45,18 @@ export function nodeCall(req: IncomingMessage & { body?: unknown }, step: Livene
       }
       req.off('data', onData);
       req.resume();
-      resolve({ ...base, body: null, tooLarge: true });
+      resolve({ body: null, tooLarge: true });
     };
     req.on('data', onData);
-    req.on('end', () => resolve({ ...base, body: new Uint8Array(Buffer.concat(chunks)) }));
+    req.on('end', () => resolve({ body: new Uint8Array(Buffer.concat(chunks)), tooLarge: false }));
     req.on('error', reject);
   });
+}
+
+/** Reads a Node request into a {@link LivenessCall}. */
+export async function nodeCall(req: IncomingMessage & { body?: unknown }, step: LivenessStep, limit: number): Promise<LivenessCall> {
+  const { body, tooLarge } = await readNode(req, limit);
+  return { step, body, contentType: headerOf(req.headers, 'content-type'), session: headerOf(req.headers, LIVENESS_SESSION_HEADER), tooLarge };
 }
 
 export function sendNode(res: ServerResponse, out: LivenessReply): void {
