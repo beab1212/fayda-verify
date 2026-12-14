@@ -10,6 +10,8 @@ export type { ScanInput, ScanOptions, FaceJpegOptions, PhotoJpegOptions } from '
 export { LivenessGateway, LIVENESS_SESSION_HEADER, LIVENESS_STEPS } from './liveness.js';
 export type { CardFace, LivenessCall, LivenessEngineLike, LivenessGatewayOptions, LivenessReason, LivenessReply, LivenessStep, LivenessVerdict } from './liveness.js';
 export { FaydaKyc, FaydaKycError, KYC_HEADER, MemoryKycStore } from './kyc.js';
+export { MemoryKycEvidenceStore } from './kyc-evidence.js';
+export type { KycEvidence, KycEvidenceInfo, KycEvidenceKind, KycEvidenceStore, KycFrameView } from './kyc-evidence.js';
 export type {
   FaydaKycOptions,
   KycApplicantView,
