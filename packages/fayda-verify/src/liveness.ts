@@ -74,6 +74,12 @@ export interface LivenessGatewayOptions<R = unknown> {
   cardFace?: (req: R) => CardFace | null | undefined | Promise<CardFace | null | undefined>;
   /** Refuse to start a check without a card face (409 NO_CARD). Default false: liveness only. */
   requireCard?: boolean;
+  /**
+   * Called when a check starts, before the browser is answered: each attempt has its own session id,
+   * known here first, so a record of it can exist before anything else happens. A throw refuses the
+   * start (the session is dropped).
+   */
+  onStart?: (start: { session: string; owner: string | null; cardSupplied: boolean }, req: R) => void | Promise<void>;
   /** Called once per finished check, before the browser is answered. A throw fails the request. */
   onVerdict?: (verdict: LivenessVerdict, req: R) => void | Promise<void>;
   /** Largest frame accepted, in bytes. Default 600 KiB (the engine's own limit). */
@@ -487,6 +493,12 @@ export class LivenessGateway<R = unknown> {
     const shown = publicView(view);
     const session = randomBytes(18).toString('base64url');
     this.#open.set(session, { engineId, owner, cardSupplied: face !== undefined, cardUsable: engineCard !== null, frames: 0, expires: Date.now() + this.#limits.sessionTtl });
+    try {
+      await this.#o.onStart?.({ session, owner, cardSupplied: face !== undefined }, req);
+    } catch (err) {
+      this.#open.delete(session);
+      throw err;
+    }
     return reply(200, { session, ...shown });
   }
 
