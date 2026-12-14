@@ -82,6 +82,12 @@ export interface LivenessGatewayOptions<R = unknown> {
   onStart?: (start: { session: string; owner: string | null; cardSupplied: boolean }, req: R) => void | Promise<void>;
   /** Called once per finished check, before the browser is answered. A throw fails the request. */
   onVerdict?: (verdict: LivenessVerdict, req: R) => void | Promise<void>;
+  /**
+   * Tell the browser how the check went (passed, live, the match level, a reason). Default true. With
+   * false, the browser hears only that the check is complete (`passed` and `live` are null): for flows
+   * where your server decides what happens next, and the result is not the user's to see.
+   */
+  revealOutcome?: boolean;
   /** Largest frame accepted, in bytes. Default 600 KiB (the engine's own limit). */
   maxFrameBytes?: number;
   /** Most frames in one check. Default 3000. */
@@ -530,6 +536,7 @@ export class LivenessGateway<R = unknown> {
     const verdict = this.#verdict(session, s, v);
     this.#done.set(session, { verdict, expires: Date.now() + this.#limits.resultTtl });
     await this.#o.onVerdict?.(verdict, req);
+    if (this.#o.revealOutcome === false) return reply(200, { session, passed: null, live: null, match: null, reason: null });
     return reply(200, { session, passed: verdict.passed, live: verdict.live, match: verdict.match?.level ?? null, reason: verdict.reason });
   }
 
