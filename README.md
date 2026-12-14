@@ -36,15 +36,15 @@ The field is called `signatureValid`, never `isValid` or `verified`, so that cod
 |---|---|---|
 | [`@fayda-verify/core`](packages/core) | Parse, verify, redact, predicates. Node, Bun, Deno, browsers. | **none** |
 | [`@fayda-verify/scan`](packages/scan) | Image input, and PDF input when you turn it on: finds and decodes the QR with zxing-cpp (WebAssembly), loaded from local disk | `zxing-wasm`, `sharp`; optional `pdfjs-dist` for PDFs |
-| [`@fayda-verify/capture`](packages/capture) | Browser components: `<fayda-capture>` photographs the card automatically, only once its QR code has been read; `<fayda-liveness>` runs the face liveness check | `@fayda-verify/core`, `zxing-wasm` (decoder embedded) |
+| [`@fayda-verify/capture`](packages/capture) | Browser components: `<fayda-capture>` photographs the card automatically, only once its QR code has been read; `<fayda-liveness>` runs the face liveness check; `<fayda-kyc>` runs the whole identity check | `@fayda-verify/core`, `zxing-wasm` (decoder embedded) |
 | [`@fayda-verify/liveness`](packages/liveness) | The face liveness engine, in Node.js only: finds and compares faces (YuNet, SFace) with its own WebAssembly SIMD runtime, decides from the frames | `sharp`; models shipped (39 MB) |
-| [`fayda-verify`](packages/fayda-verify) | Everything above except the browser components and the liveness engine, plus the CLI, the Express, Fastify and Next.js adapters, and the liveness gateway | core and scan, `busboy`; optional `@fayda-verify/liveness` |
+| [`fayda-verify`](packages/fayda-verify) | Everything above except the browser components and the liveness engine, plus the CLI, the Express, Fastify and Next.js adapters, the liveness gateway, and `FaydaKyc`: the whole identity check behind one mount point | core and scan, `busboy`; optional `@fayda-verify/liveness` |
 
 ```sh
 npm install fayda-verify          # everything
 npm install @fayda-verify/core    # just the zero-dependency verifier (you already have the QR text)
 npm install pdfjs-dist            # only if you scan eFayda PDFs (with allowPdf: true)
-npm install @fayda-verify/capture # browser: captureFaydaCard() / <fayda-capture>, checkFaydaLiveness() / <fayda-liveness>
+npm install @fayda-verify/capture # browser: <fayda-kyc>, <fayda-capture>, <fayda-liveness>
 npm install @fayda-verify/liveness # server: the face liveness engine behind LivenessGateway
 ```
 
@@ -110,6 +110,7 @@ Pick the row that matches what you have; each links to a working example below.
 
 | You have, or need | Use | Runs on |
 |---|---|---|
+| [**A complete identity check (KYC), in a few lines**](#the-whole-identity-check-in-one-object) | `FaydaKyc` and `<fayda-kyc>` / `startFaydaKyc()` | Node and browsers |
 | [QR text from your own scanner](#qr-text-any-javascript-runtime) | `verifyFayda`, `checkFayda` (`@fayda-verify/core`) | Node, Bun, Deno, browsers |
 | [A card photo or eFayda PDF on your server](#a-card-photo-or-pdf-on-your-server) | `FaydaVerifier.scan` | Node |
 | [An HTTP endpoint in Express, Fastify or Next.js](#express-fastify-and-nextjs) | `fayda-verify/express`, `/fastify`, `/next` | Node |
@@ -220,7 +221,7 @@ To embed it in the page instead, use the element. It works in any framework, bec
 </script>
 ```
 
-- **Without a bundler:** copy `node_modules/@fayda-verify/capture/dist/standalone/fayda-capture.js` to your site and load it with `<script type="module" src="/vendor/fayda-capture.js"></script>`. It registers both elements.
+- **Without a bundler:** copy `node_modules/@fayda-verify/capture/dist/standalone/fayda-capture.js` to your site and load it with `<script type="module" src="/vendor/fayda-capture.js"></script>`. It registers all three elements.
 - **React:** `'use client'`, then `<fayda-capture ref={ref} />` with `ref.current.addEventListener('fayda-capture', …)` in an effect. Importing the package on the server is safe: it registers nothing there.
 - **Vue:** `<fayda-capture @fayda-capture="onCapture" />`, with `compilerOptions.isCustomElement = (tag) => tag.startsWith('fayda-')`.
 - **Svelte and Angular:** bind the event the same way. Angular needs `CUSTOM_ELEMENTS_SCHEMA`.
@@ -228,7 +229,45 @@ To embed it in the page instead, use the element. It works in any framework, bec
 
 `shot.result` was computed in the browser, so it is only a hint for the user interface: always verify `shot.image` or `shot.payloadBytes` again on your server. Details: [packages/capture](packages/capture).
 
+### The whole identity check, in one object
+
+`FaydaKyc` runs the whole check on your server: consent, the card and the face check. It records every attempt and decides: approved, review or rejected. `<fayda-kyc>` is the page side, in the same look as the card capture.
+
+```sh
+npm install fayda-verify @fayda-verify/liveness @fayda-verify/capture
+```
+
+```js
+// Server
+import { FaydaKyc } from 'fayda-verify';
+import { faydaKycExpress } from 'fayda-verify/express';    // also faydaKycFastify, faydaKycRoute (Next.js), kyc.fetch
+
+const kyc = new FaydaKyc({ card: { minAge: 18 }, onDecision: (application) => db.save(application) });
+app.use('/kyc', faydaKycExpress(kyc));
+```
+
+```js
+// Page
+import { startFaydaKyc } from '@fayda-verify/capture';     // or <fayda-kyc endpoint="/kyc"></fayda-kyc>
+
+const result = await startFaydaKyc({ endpoint: '/kyc' });  // full screen: consent, card, face, decision
+if (result?.status === 'approved') location.assign('/welcome');
+```
+
+Everything is configurable: which steps run (`card: false`, `liveness: false`, `faceMatch: false`), the FAN, sex and age the card must show, attempts, and what each outcome leads to. For example, a face that does not match can go to review (the default), be rejected (`faceMatch: { onMismatch: 'reject' }`), or get another try. Applicants are identified by your `owner(req)`, or by a built-in `HttpOnly` cookie for onboarding before they have an account.
+
+It is secure by default:
+
+- Steps are enforced in order, and attempt limits hold under concurrent requests.
+- An application belongs to its owner. Requests from other sites are refused.
+- The applicant never sees scores or why they were sent to review.
+- Every decision is made on the server.
+
+An attack suite and a browser test cover each of these. The guide covers every option, the stored application, your own database, reviews, the HTTP routes for a custom or mobile UI, and what is left to you: [docs/kyc.md](docs/kyc.md).
+
 ### Card and face, step by step
+
+For full control over each request, wire the pieces yourself. This is what `FaydaKyc` does for you.
 
 A valid card proves the data is genuine, not that the person holding it is its subject. The face check covers that. `<fayda-liveness>` asks for a few head movements in a random order, and `LivenessGateway` has them judged by `@fayda-verify/liveness` in your Node process. It also compares the live face with the photo in the QR code of the card your server just verified. There is nothing else to run: no Python, no cloud service.
 
@@ -470,6 +509,7 @@ Every format returns the same result shape, so verification code written once pi
 - [SPEC.md](SPEC.md): the payload format as implemented, with every claim marked *verified*, *observed* or *assumed*
 - [SECURITY.md](SECURITY.md): threat model and how to report a vulnerability
 - [docs/integration/](docs/integration/): bank KYC, telco SIM registration, field agent offline check, REST microservice, Next.js
+- [docs/kyc.md](docs/kyc.md): the whole identity check in one object (`FaydaKyc`, `<fayda-kyc>`): every option, the routes, security
 - [docs/liveness.md](docs/liveness.md): the face liveness check, end to end
 - [packages/capture](packages/capture): the browser components' options, events and theming
 
