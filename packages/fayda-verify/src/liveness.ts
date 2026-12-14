@@ -257,6 +257,8 @@ interface Open {
   cardSupplied: boolean;
   cardUsable: boolean;
   frames: number;
+  /** A frame of this check is with the engine: the next waits (the browser sends one at a time). */
+  busy: boolean;
   expires: number;
 }
 
@@ -498,7 +500,7 @@ export class LivenessGateway<R = unknown> {
     if (typeof engineId !== 'string' || engineId === '') throw new EngineError(502, 'ENGINE_ERROR');
     const shown = publicView(view);
     const session = randomBytes(18).toString('base64url');
-    this.#open.set(session, { engineId, owner, cardSupplied: face !== undefined, cardUsable: engineCard !== null, frames: 0, expires: Date.now() + this.#limits.sessionTtl });
+    this.#open.set(session, { engineId, owner, cardSupplied: face !== undefined, cardUsable: engineCard !== null, frames: 0, busy: false, expires: Date.now() + this.#limits.sessionTtl });
     try {
       await this.#o.onStart?.({ session, owner, cardSupplied: face !== undefined }, req);
     } catch (err) {
@@ -514,13 +516,17 @@ export class LivenessGateway<R = unknown> {
     if (!(call.body instanceof Uint8Array) || call.body.length === 0) return refuse(400, 'NO_FRAME');
     if (!(call.contentType ?? '').toLowerCase().startsWith('image/jpeg')) return refuse(415, 'NOT_JPEG');
     if (call.body.length > this.maxFrameBytes) return refuse(413, 'TOO_LARGE');
+    if (open[1].busy) return refuse(429, 'FRAME_IN_PROGRESS'); // frames sent in parallel would only load the engine
     if (++open[1].frames > this.#limits.frames) return refuse(429, 'TOO_MANY_FRAMES');
     open[1].expires = Date.now() + this.#limits.sessionTtl;
+    open[1].busy = true;
     try {
       return reply(200, publicView(await (await this.#use()).frame(open[1].engineId, call.body)));
     } catch (err) {
       if (err instanceof EngineError && err.engineStatus === 410) this.#open.delete(open[0]);
       throw err;
+    } finally {
+      open[1].busy = false;
     }
   }
 
