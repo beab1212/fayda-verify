@@ -125,6 +125,33 @@ test('a whole check: the browser sees only what the screen needs; the verdict st
   }
 });
 
+test('onStart: each attempt is a session the server knows from its start; a refused start leaves no session', async () => {
+  const engine = await fakeEngine();
+  try {
+    const started: Array<{ session: string; owner: string | null; cardSupplied: boolean }> = [];
+    const finished: string[] = [];
+    const g = new LivenessGateway<{ user: string; refuse?: boolean }>({
+      engine: engine.url,
+      owner: (req) => req.user,
+      onStart: (s, req) => {
+        if (req.refuse) throw new Error('not now');
+        started.push(s);
+      },
+      onVerdict: (v) => void finished.push(v.session),
+    });
+    const a = await runCheck(g, { user: 'u1' });
+    const b = await runCheck(g, { user: 'u1' });
+    assert.deepEqual(started.map((s) => s.session), [a.start.body['session'], b.start.body['session']], 'one session per attempt, recorded at its start');
+    assert.notEqual(started[0]?.session, started[1]?.session);
+    assert.deepEqual(started[0], { session: a.start.body['session'], owner: 'u1', cardSupplied: false });
+    assert.deepEqual(finished, started.map((s) => s.session), 'each verdict names the session it started as');
+    await assert.rejects(g.handle(call('start', json({})), { user: 'u1', refuse: true }), /not now/);
+    assert.equal(started.length, 2);
+  } finally {
+    engine.close();
+  }
+});
+
 test('owner: a check belongs to whoever started it', async () => {
   const engine = await fakeEngine();
   try {
