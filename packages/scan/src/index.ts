@@ -4,6 +4,6 @@
 
 export { FaydaVerifier, scanFayda, verifyFaydaImage, DEFAULT_MAX_INPUT_BYTES } from './scanner.js';
 export type { ScanInput, ScanOptions } from './scanner.js';
-export { faceAsJpeg } from './face.js';
-export type { FaceJpegOptions } from './face.js';
+export { faceAsJpeg, photoAsJpeg } from './face.js';
+export type { FaceJpegOptions, PhotoJpegOptions } from './face.js';
 export { MAX_EDGE } from './raster.js';
