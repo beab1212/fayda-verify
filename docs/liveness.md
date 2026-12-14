@@ -34,7 +34,7 @@ Or embed the element:
 ```html
 <fayda-liveness endpoint="/kyc/liveness" lang="am"></fayda-liveness>
 <script type="module">
-  import '@fayda-verify/capture/define'; // registers <fayda-capture> and <fayda-liveness>
+  import '@fayda-verify/capture/define'; // registers <fayda-capture>, <fayda-liveness> and <fayda-kyc>
   const el = document.querySelector('fayda-liveness');
   el.headers = { 'x-csrf-token': csrfToken };  // added to every call
   el.addEventListener('fayda-liveness', (e) => submit(e.detail.session));
@@ -125,6 +125,8 @@ const status = await (await fetch('/kyc/status')).json();                  // wh
 ```
 
 Both hooks run before the browser is answered, so the record exists before the person sees anything. `showOutcome: false` only changes what the page shows. To keep the result from the browser altogether, give the gateway `revealOutcome: false`: `finish` then answers with `passed`, `live`, `match` and `reason` all null, and the element ends on the neutral screen by itself.
+
+To have all of this (the card, the face check, the records, the decision) done for you behind one mount point, use `FaydaKyc`: [docs/kyc.md](kyc.md).
 
 ### The verdict
 
