@@ -104,6 +104,250 @@ logger.info({ fayda: redact(result) }); // codes, booleans, versions, timings, k
 
 Never log `result` itself, `result.fields`, `result.raw` or `result.face`.
 
+## Integrations
+
+Pick the row that matches what you have; each links to a working example below.
+
+| You have, or need | Use | Runs on |
+|---|---|---|
+| [QR text from your own scanner](#qr-text-any-javascript-runtime) | `verifyFayda`, `checkFayda` (`@fayda-verify/core`) | Node, Bun, Deno, browsers |
+| [A card photo or eFayda PDF on your server](#a-card-photo-or-pdf-on-your-server) | `FaydaVerifier.scan` | Node |
+| [An HTTP endpoint in Express, Fastify or Next.js](#express-fastify-and-nextjs) | `fayda-verify/express`, `/fastify`, `/next` | Node |
+| [Card capture in a web page](#card-capture-in-the-browser) | `<fayda-capture>`, `captureFaydaCard()` | Browsers |
+| [The card and face steps, wired yourself](#card-and-face-step-by-step) | `<fayda-liveness>`, `LivenessGateway`, `@fayda-verify/liveness` | Browsers and Node |
+| [A service in Python, Go, PHP, Java or anything else](#other-languages) | The CLI as a subprocess, or one verification service over HTTP | Any |
+| [A mobile app](#mobile-apps) | Upload to your server, or a WebView | Any |
+| [No connectivity at all](#offline-and-air-gapped) | Everything above: nothing is fetched at run time | |
+
+### QR text (any JavaScript runtime)
+
+When your own scanner already gives you the QR content, the zero-dependency core is all you need.
+
+```js
+import { verifyFayda, checkFayda } from '@fayda-verify/core'; // Deno: 'npm:@fayda-verify/core'
+
+const result = verifyFayda(qrBytesOrText);                  // the full result, personal data included
+const answer = checkFayda(qrBytesOrText, { fan: '1234 5678 9012 3456', gender: 'F' });
+// { signatureValid, isOver18, genderMatches, fanMatchesExpected, code }: no personal data
+```
+
+In a browser use `verifyFaydaAsync` (WebCrypto), which behaves identically. It needs no server, for a kiosk that checks cards on the device. The core uses only standard JavaScript and WebCrypto, so edge runtimes should work too; they have not been tested.
+
+### A card photo or PDF on your server
+
+Configure one verifier when the process starts, so a bad key fails at boot, then scan uploads with it:
+
+```js
+import { FaydaVerifier, toPredicates, redact } from 'fayda-verify';
+
+const verifier = new FaydaVerifier({
+  publicKeys: [{ key: pinnedNidpV4Pem, versions: [4] }], // or leave out to use the bundled keys
+  acceptVersions: [4],
+  maxInputBytes: 10 * 1024 * 1024,
+});
+
+const result = await verifier.scan(uploadBuffer);           // JPEG, PNG, WebP…; PDFs with allowPdf: true
+logger.info({ fayda: redact(result) });                     // safe to log
+return toPredicates(result, { fan: declaredFan });          // what most endpoints should answer
+```
+
+The same verifier works without a framework, here on plain `node:http`, taking the image as the request body:
+
+```js
+import { createServer } from 'node:http';
+
+createServer(async (req, res) => {
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    if ((size += c.length) > 10 * 1024 * 1024) return res.writeHead(413).end();
+    chunks.push(c);
+  }
+  const p = toPredicates(await verifier.scan(Buffer.concat(chunks)));
+  res.writeHead(p.signatureValid ? 200 : 422, { 'content-type': 'application/json' }).end(JSON.stringify(p));
+}).listen(3000); // curl --data-binary @card.jpg http://127.0.0.1:3000
+```
+
+### Express, Fastify and Next.js
+
+The adapters take `multipart/form-data` with the card photo in field `card` (the PDF too, with `allowPdf: true`), or decoded QR text in field `payload`. They stream uploads with a size limit (`maxFileSize`, default 10 MiB).
+
+```js
+// Express: attaches req.fayda. Default mode 'result' (keep it server-side); 'predicate' for client answers.
+import { faydaExpress } from 'fayda-verify/express';
+app.post('/kyc/fayda', faydaExpress({ mode: 'predicate' }), (req, res) => res.status(req.fayda.signatureValid ? 200 : 422).json(req.fayda));
+
+// Fastify: decorates request.fayda.
+import { faydaFastify } from 'fayda-verify/fastify';
+await app.register(faydaFastify, { mode: 'predicate' });
+app.post('/kyc/fayda', async (req, reply) => reply.code(req.fayda.signatureValid ? 200 : 422).send(req.fayda));
+
+// Next.js App Router, app/api/fayda/route.ts: 200 verified, 422 not, 413 too large, 415 a PDF without allowPdf.
+import { faydaRouteHandler } from 'fayda-verify/next';
+export const runtime = 'nodejs';
+export const POST = faydaRouteHandler(); // predicate mode by default
+```
+
+```sh
+curl -F card=@card.jpg http://localhost:3000/kyc/fayda
+curl -F payload="$QR_TEXT" http://localhost:3000/kyc/fayda
+```
+
+Expectations such as the FAN come from your server-side session (`expect: (req) => ({ fan: … })`), never from what the client says about its own card. Recipes: [docs/integration/](docs/integration/).
+
+### Card capture in the browser
+
+`@fayda-verify/capture` opens the camera and takes the photo by itself, only once the card's QR code has been read. The QR decoder is embedded, and the component makes no network request.
+
+```js
+import { captureFaydaCard } from '@fayda-verify/capture';
+
+const shot = await captureFaydaCard({ lang: 'am', requireValidSignature: true }); // full screen; null if closed
+if (shot) {
+  const form = new FormData();
+  form.append('card', shot.image);                                    // the very frame the QR was read in
+  await fetch('/kyc/fayda', { method: 'POST', body: form });          // verified again on the server
+}
+```
+
+To embed it in the page instead, use the element. It works in any framework, because it is a standard custom element:
+
+```html
+<fayda-capture lang="am" style="max-width: 420px"></fayda-capture>
+<script type="module">
+  import '@fayda-verify/capture/define';
+  document.querySelector('fayda-capture').addEventListener('fayda-capture', (e) => upload(e.detail.image));
+</script>
+```
+
+- **Without a bundler:** copy `node_modules/@fayda-verify/capture/dist/standalone/fayda-capture.js` to your site and load it with `<script type="module" src="/vendor/fayda-capture.js"></script>`. It registers both elements.
+- **React:** `'use client'`, then `<fayda-capture ref={ref} />` with `ref.current.addEventListener('fayda-capture', …)` in an effect. Importing the package on the server is safe: it registers nothing there.
+- **Vue:** `<fayda-capture @fayda-capture="onCapture" />`, with `compilerOptions.isCustomElement = (tag) => tag.startsWith('fayda-')`.
+- **Svelte and Angular:** bind the event the same way. Angular needs `CUSTOM_ELEMENTS_SCHEMA`.
+- **Theme:** `theme: { accent: '#0a7c55', mode: 'auto' }`, or the `--fayda-*` CSS properties. Texts are in English and Amharic, and any can be replaced through `strings`.
+
+`shot.result` was computed in the browser, so it is only a hint for the user interface: always verify `shot.image` or `shot.payloadBytes` again on your server. Details: [packages/capture](packages/capture).
+
+### Card and face, step by step
+
+A valid card proves the data is genuine, not that the person holding it is its subject. The face check covers that. `<fayda-liveness>` asks for a few head movements in a random order, and `LivenessGateway` has them judged by `@fayda-verify/liveness` in your Node process. It also compares the live face with the photo in the QR code of the card your server just verified. There is nothing else to run: no Python, no cloud service.
+
+```sh
+npm install fayda-verify @fayda-verify/liveness @fayda-verify/capture
+```
+
+Server, with Express and your own session middleware (any framework works):
+
+```js
+import express from 'express';
+import { LivenessGateway, toPredicates } from 'fayda-verify';
+import { faydaExpress, faydaLivenessExpress } from 'fayda-verify/express';
+
+const liveness = new LivenessGateway({ owner: (req) => req.session.id }); // a check belongs to its user
+await liveness.warmUp();                                                  // load the face models at boot
+
+// 1. The card: verified here, and its face kept for this user's face check (in memory, 10 minutes).
+app.post('/kyc/card', faydaExpress({ includeFace: true }), (req, res) => {
+  const card = req.fayda;
+  if (card.signature.signatureValid) liveness.attachCard(req.session.id, card);
+  res.status(card.signature.signatureValid ? 200 : 422).json(toPredicates(card));
+});
+
+// 2. The face check's own routes, where <fayda-liveness> sends its frames.
+app.use('/kyc/liveness', faydaLivenessExpress(liveness));
+
+// 3. The decision, on the server's verdict, never on what the page reports.
+app.post('/kyc/finish', express.json(), (req, res) => {
+  const verdict = liveness.take(req.body.session, req.session.id); // once, and only for this user
+  if (!verdict?.passed) return res.status(403).json({ reason: verdict?.reason ?? 'NO_CHECK' });
+  res.json({ ok: true }); // verdict.live, verdict.match.score, verdict.challenges are yours to record
+});
+```
+
+Browser:
+
+```js
+import { captureFaydaCard, checkFaydaLiveness } from '@fayda-verify/capture';
+
+async function verifyCustomer() {
+  const shot = await captureFaydaCard({ requireValidSignature: true });
+  if (!shot) return false; // closed without a card
+  const form = new FormData();
+  form.append('card', shot.image);
+  if (!(await fetch('/kyc/card', { method: 'POST', body: form })).ok) return false;
+  const face = await checkFaydaLiveness({ endpoint: '/kyc/liveness' }); // same look as the card capture
+  if (!face?.passed) return false; // the page's view; the server decides in /kyc/finish
+  const res = await fetch('/kyc/finish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: face.session }) });
+  return res.ok;
+}
+```
+
+With Fastify, register `faydaLivenessFastify` with `{ gateway: liveness, prefix: '/kyc/liveness' }`. With Next.js, export `POST = faydaLivenessRoute(liveness)` from `app/kyc/liveness/[step]/route.ts`.
+
+To keep every attempt on record, use `onStart` and `onVerdict`, which give each check its own session and run before the browser hears anything. To send a face that doesn't match to manual review without ever telling the applicant, add `showOutcome: false`, which ends the check on a neutral "complete" screen. See [Recording every attempt](docs/liveness.md#recording-every-attempt-and-reviewing-a-mismatch).
+
+It stops a photo or a screen held up to the camera, a replayed video and someone taking over mid-check. It does not stop a real-time deepfake or a good mask, so keep a human review path. Run one long-lived process, because the state is in memory. The guide, with the verdict's fields, the engine's options and what was measured: [docs/liveness.md](docs/liveness.md).
+
+### Other languages
+
+Services in other languages can run the CLI as a subprocess. It prints JSON on stdout, and the exit code says what happened (0 verified, 1 not valid, 2 not Fayda, 3 usage error, 4 unreadable; see [CLI](#cli)). Install `fayda-verify` in the project first, so that `npx` runs the local copy instead of downloading one.
+
+```python
+# Python
+p = subprocess.run(["npx", "fayda-verify", path, "--json", "--stable"], capture_output=True, text=True)
+result, verified = (json.loads(p.stdout) if p.returncode in (0, 1, 2, 4) else None), p.returncode == 0
+```
+
+```go
+// Go
+out, err := exec.Command("npx", "fayda-verify", path, "--json", "--stable").Output()
+verified := err == nil // a non-zero exit is an *exec.ExitError; out still holds the JSON
+```
+
+```php
+// PHP
+exec('npx fayda-verify ' . escapeshellarg($path) . ' --json --stable', $lines, $code);
+$result = json_decode(implode("\n", $lines), true); $verified = $code === 0;
+```
+
+```java
+// Java
+Process p = new ProcessBuilder("npx", "fayda-verify", path, "--json", "--stable").start();
+String json = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+boolean verified = p.waitFor() == 0;
+```
+
+Use `--predicate` to get only the yes/no answers, `--payload` to pass QR text on stdin, and `--key` to pin a key. A process per check costs Node's start-up time.
+
+For many checks, run one verification service instead and call it over HTTP from every system. That is the Fastify adapter behind your internal network: [docs/integration/rest-microservice.md](docs/integration/rest-microservice.md).
+
+### Mobile apps
+
+There is no native SDK. There are two ways in:
+
+- **Native camera, server-side check:** take the photo with the platform camera and upload it to an adapter endpoint as `multipart/form-data`, field `card`. The server verifies it, and nothing on the phone needs to be trusted. For the face check, `<fayda-liveness>` needs a camera stream, which means a WebView.
+- **WebView:** host your page with `<fayda-capture>` and `<fayda-liveness>` over HTTPS, and grant the WebView camera access. That is `onPermissionRequest` on Android, and `NSCameraUsageDescription` plus inline media playback on iOS. The components have been tested in Chrome only, not yet in WebViews.
+
+### Offline and air-gapped
+
+Nothing in these packages fetches anything at run time:
+
+- The issuer keys, the QR decoder's WebAssembly, the face models and the face engine's kernels all ship inside the packages, and are loaded from disk.
+- Card verification, card capture and the face check all work with the network unplugged. The face check needs only your own server on the local network.
+
+[docs/integration/field-agent-offline.md](docs/integration/field-agent-offline.md) is the recipe for a field agent with a laptop and no connectivity.
+
+### Before production
+
+- **Keys:** pin the issuer key you verified yourself (`publicKeys`), and accept only the versions you need (`acceptVersions`).
+- **Personal data:** answer clients with predicates, and log `redact(result)`, never the result.
+- **Face check:**
+  - set `owner`;
+  - act on `liveness.take()` or `onVerdict`, never on the browser's event;
+  - limit retries per user;
+  - serve over HTTPS.
+- **Hardening checklist:** [SECURITY.md](SECURITY.md#hardening-checklist-for-integrators).
+
 ## The result
 
 Every entry point returns the same shape. The JSON Schema ships in the package as `fayda-verify/schema/result.schema.json`, and the TypeScript types are generated from it, so the two cannot drift.
@@ -166,7 +410,7 @@ verifyFayda(qrText, {
 
 ## CLI
 
-For Python, Go, PHP and Java services, run the CLI as a subprocess: JSON on stdout, meaningful exit codes, and diagnostics on stderr that never contain card data.
+Verify from the shell or from any language (see [Other languages](#other-languages)): JSON on stdout, meaningful exit codes, and diagnostics on stderr that never contain card data.
 
 ```sh
 npx fayda-verify ./card.jpg --json --no-face
@@ -182,36 +426,7 @@ echo -n "$QR_TEXT" | npx fayda-verify - --payload --json --key ./nidp-v4.pem
 | 3 | Usage error (bad arguments, unreadable key file, missing input) |
 | 4 | Could not read the input (no QR code, unreadable QR code, too large, a PDF without `--pdf`) |
 
-```python
-import json, subprocess
-p = subprocess.run(["npx", "fayda-verify", path, "--json", "--stable"], capture_output=True, text=True)
-result = json.loads(p.stdout) if p.returncode in (0, 1, 2, 4) else None
-verified = p.returncode == 0
-```
-
 The face photo is off by default (`--face` turns it on). `--redact` prints only the log-safe summary.
-
-## Framework adapters
-
-```js
-// Express: attaches req.fayda (the full result by default; keep it server-side)
-import { faydaExpress } from 'fayda-verify/express';
-app.post('/kyc/fayda', faydaExpress({ mode: 'predicate' }), (req, res) => res.json(req.fayda));
-
-// Fastify: decorates request.fayda
-import { faydaFastify } from 'fayda-verify/fastify';
-await app.register(faydaFastify, { mode: 'predicate' });
-
-// Next.js App Router: app/api/fayda/route.ts. Responds 200 when verified, 422 when not, 413 when too large,
-// 415 for a PDF unless allowPdf is on.
-import { faydaRouteHandler } from 'fayda-verify/next';
-export const runtime = 'nodejs';
-export const POST = faydaRouteHandler(); // predicate mode by default
-```
-
-The adapters accept `multipart/form-data` with the card photo in field `card` (or the PDF, with `allowPdf: true`), or already-decoded QR text in field `payload`. Uploads are streamed with a size limit (`maxFileSize`, default 10 MiB). Recipes: [docs/integration/](docs/integration/).
-
-Each adapter also serves the face liveness check: `faydaLivenessExpress`, `faydaLivenessFastify` and `faydaLivenessRoute` mount a `LivenessGateway` for `<fayda-liveness>`. The gateway runs the engine (`@fayda-verify/liveness`, in the same Node.js process), compares the live face with a card you verified, and keeps the verdict on your server. See [docs/liveness.md](docs/liveness.md).
 
 ## Privacy and data minimisation
 
@@ -254,7 +469,9 @@ Every format returns the same result shape, so verification code written once pi
 
 - [SPEC.md](SPEC.md): the payload format as implemented, with every claim marked *verified*, *observed* or *assumed*
 - [SECURITY.md](SECURITY.md): threat model and how to report a vulnerability
-- [docs/integration/](docs/integration/): bank KYC, telco SIM registration, field agent offline check, REST microservice
+- [docs/integration/](docs/integration/): bank KYC, telco SIM registration, field agent offline check, REST microservice, Next.js
+- [docs/liveness.md](docs/liveness.md): the face liveness check, end to end
+- [packages/capture](packages/capture): the browser components' options, events and theming
 
 ## Licence
 
