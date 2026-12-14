@@ -209,6 +209,19 @@ if (outcome?.passed) await fetch('/kyc/continue', { method: 'POST', body: JSON.s
 
 Or `<fayda-liveness endpoint="/kyc/liveness">` (registered by `@fayda-verify/capture/define`), with the events `fayda-liveness`, `fayda-done`, `fayda-cancel`, `fayda-error`, `fayda-state` and `fayda-hint`. The outcome is advisory: your server acts on `gateway.take(outcome.session)`. Unlike `<fayda-capture>`, this element sends camera frames to your server (`endpoint`) while it checks. Setup, the server side and what it does and does not stop: [docs/liveness.md](../../docs/liveness.md).
 
+## The whole identity check: `<fayda-kyc>`
+
+Consent, the card scan, the face check and the decision, in one element in front of fayda-verify's `FaydaKyc`. It uses `<fayda-capture>` and `<fayda-liveness>` inside, in the same look. The server decides everything: which steps run, how many tries, and what each outcome leads to. The element reads that from the server and shows it, picking up an application where it was left after a reload.
+
+```js
+import { startFaydaKyc } from '@fayda-verify/capture';
+
+const result = await startFaydaKyc({ endpoint: '/kyc', privacyUrl: '/privacy' }); // full screen
+if (result?.status === 'approved') location.assign('/welcome'); // or 'review', 'rejected'; 'in-progress' if they left
+```
+
+Or `<fayda-kyc endpoint="/kyc">`, with the events `fayda-kyc` (the decision), `fayda-done`, `fayda-cancel`, `fayda-error` and `fayda-step`. Options: `lang`, `theme`, `strings` (English and Amharic built in), `headers`, `privacyUrl`, and `capture` and `liveness` for the steps inside. The result is advisory: your server acts on its own record. Server side and every option: [docs/kyc.md](../../docs/kyc.md).
+
 ## Requirements and deployment
 
 - **HTTPS** (or `localhost`): browsers only offer the camera to secure pages. Elsewhere the component explains this and offers uploading.
@@ -223,6 +236,6 @@ Or `<fayda-liveness endpoint="/kyc/liveness">` (registered by `@fayda-verify/cap
 
 ## Tests
 
-Unit tests cover the capture rule, the geometry and the strings (`npm test`). An end-to-end suite (`npm run test:e2e` at the repository root) drives headless Chrome with a fake camera playing synthetic footage. It checks that a photo is taken only once a Fayda QR code is decoded, and that every captured image decodes again in the Node scanner. It also checks that other QR codes, the card's front, empty pictures, codes outside the visible area and tampered cards are never captured. It covers the worker fallback, a strict CSP, the decoder integrity check, a refused camera and the upload path, and it asserts that no request leaves the page's origin. A second suite drives `<fayda-liveness>` against a scripted server. It checks the frames it sends, what it shows for each answer, the done screens, server and camera failures, retry and `checkFaydaLiveness()`. The suites have run only in Chrome so far, not in Safari or Firefox and not on real phones.
+Unit tests cover the capture rule, the geometry and the strings (`npm test`). An end-to-end suite (`npm run test:e2e` at the repository root) drives headless Chrome with a fake camera playing synthetic footage. It checks that a photo is taken only once a Fayda QR code is decoded, and that every captured image decodes again in the Node scanner. It also checks that other QR codes, the card's front, empty pictures, codes outside the visible area and tampered cards are never captured. It covers the worker fallback, a strict CSP, the decoder integrity check, a refused camera and the upload path, and it asserts that no request leaves the page's origin. A second suite drives `<fayda-liveness>` against a scripted server. It checks the frames it sends, what it shows for each answer, the done screens, server and camera failures, retry and `checkFaydaLiveness()`. A third suite drives `<fayda-kyc>` and `startFaydaKyc()` against a real `FaydaKyc`, under a strict Content-Security-Policy. It covers the decisions, a card or face check to do again, resuming after a reload, leaving and a busy server. The suites have run only in Chrome so far, not in Safari or Firefox and not on real phones.
 
 Apache-2.0. Includes zxing-cpp (Apache-2.0) through zxing-wasm (MIT).
