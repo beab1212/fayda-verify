@@ -32,6 +32,8 @@ test('parseOutcome: "passed" never stands without "live"; reasons only when not 
   assert.equal(parseOutcome({ passed: false, live: true, match: 'none', reason: 'WRONG_MOVE' }, 'a')?.reason, 'WRONG_MOVE');
   assert.equal(parseOutcome({ passed: false, live: true, match: 'maybe' }, 'a')?.match, null);
   assert.equal(parseOutcome({ live: true }, 'a'), null);
+  assert.deepEqual(parseOutcome({ session: 'a', passed: null, live: null, match: 'strong', reason: 'X' }, 'a'), { session: 'a', passed: null, live: null, match: null, reason: null }, 'a result the server keeps to itself');
+  assert.equal(outcomeScreen({ session: 'a', passed: null, live: null, match: null, reason: null }, en).tone, 'complete');
   assert.equal(parseOutcome('yes', 'a'), null);
 });
 
@@ -72,6 +74,10 @@ test('outcomeScreen: matched, liveness only, weak, mismatch, not live', () => {
   assert.deepEqual(o(false, true, 'none'), { say: en.outcomes.mismatch, tone: 'fail' });
   assert.equal(o(false, true, null, 'NO_FACE_IN_CARD').say[1], en.reasons.NO_FACE_IN_CARD);
   assert.deepEqual(o(false, false, null, 'WRONG_MOVE'), { say: [en.outcomes.failed[0], en.reasons.WRONG_MOVE], tone: 'fail' });
+  // With the outcome hidden, every check ends the same way: complete, whatever happened.
+  for (const [passed, live, match] of [[true, true, 'strong'], [false, true, 'none'], [false, false, null]] as const) {
+    assert.deepEqual(outcomeScreen({ session: 's', passed, live, match, reason: null }, en, false), { say: en.outcomes.complete, tone: 'complete' });
+  }
 });
 
 test('faceOval: inside the box, a head-shaped guide sized for the server’s framing limits', () => {

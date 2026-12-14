@@ -91,6 +91,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     if (Object.keys(theme).length) el.theme = theme;
     if (q.get('lang')) el.lang = q.get('lang');
     if (q.has('closable')) el.closable = true;
+    if (q.has('noOutcome')) el.showOutcome = false;
     if (!q.has('manual')) el.autostart = true;
     document.body.append(el);
     window.__el = el;
@@ -225,6 +226,19 @@ await scenario('live but someone else: the mismatch screen', {}, { outcome: { pa
   await open(page, 'mode=light');
   await page.waitFor(`window.__el.state === 'done'`, 20_000, 'the verdict');
   assert.equal(await page.evaluate(`window.__text('.done-title')`), 'Face Doesn’t Match');
+});
+
+await scenario('showOutcome off: whatever happened, the check ends on a neutral screen with Continue', {}, { outcome: { passed: false, live: true, match: 'none', reason: 'NOT_CONFIRMED' }, framesPerStep: 2 }, async (page) => {
+  await open(page, 'mode=light&noOutcome');
+  await page.waitFor(`window.__el.state === 'done'`, 20_000, 'the end of the check');
+  assert.equal(await page.evaluate(`window.__el.shadowRoot.querySelector('.root').dataset.outcome`), 'complete');
+  assert.equal(await page.evaluate(`window.__text('.done-title')`), 'Face Check Complete', 'nothing about the match');
+  assert.equal(await page.evaluate(`window.__click('start')`), false, 'no Try again: the page decides what comes next');
+  assert.deepEqual((await log(page)).outcomes.map((o) => o.match), ['none'], 'the page still gets the outcome');
+  await sleep(700);
+  await shot(page, 'liveness-complete');
+  assert.equal(await page.evaluate(`window.__click('done')`), true, 'Continue');
+  await page.waitFor('window.__log.dones === 1', 3000, 'fayda-done');
 });
 
 await scenario('the server is down: an error the user can retry', {}, { start: 'down' }, async (page) => {
