@@ -254,6 +254,8 @@ const result = await startFaydaKyc({ endpoint: '/kyc' });  // full screen: conse
 if (result?.status === 'approved') location.assign('/welcome');
 ```
 
+With Next.js, mount it with `export const { GET, POST } = faydaKycRoute(kyc)` in `app/kyc/[...fayda]/route.ts`. Also list the server packages in `serverExternalPackages` ([setup](docs/kyc.md#other-frameworks)).
+
 Everything is configurable: which steps run (`card: false`, `liveness: false`, `faceMatch: false`), the FAN, sex and age the card must show, attempts, and what each outcome leads to. For example, a face that does not match can go to review (the default), be rejected (`faceMatch: { onMismatch: 'reject' }`), or get another try. Applicants are identified by your `owner(req)`, or by a built-in `HttpOnly` cookie for onboarding before they have an account.
 
 It is secure by default:
@@ -321,7 +323,7 @@ async function verifyCustomer() {
 }
 ```
 
-With Fastify, register `faydaLivenessFastify` with `{ gateway: liveness, prefix: '/kyc/liveness' }`. With Next.js, export `POST = faydaLivenessRoute(liveness)` from `app/kyc/liveness/[step]/route.ts`.
+With Fastify, register `faydaLivenessFastify` with `{ gateway: liveness, prefix: '/kyc/liveness' }`. With Next.js, export `POST = faydaLivenessRoute(liveness)` from `app/kyc/liveness/[step]/route.ts`, and list the server packages in `serverExternalPackages` ([how](docs/kyc.md#other-frameworks)).
 
 To keep every attempt on record, use `onStart` and `onVerdict`, which give each check its own session and run before the browser hears anything. To send a face that doesn't match to manual review without ever telling the applicant, add `showOutcome: false`, which ends the check on a neutral "complete" screen. See [Recording every attempt](docs/liveness.md#recording-every-attempt-and-reviewing-a-mismatch).
 
