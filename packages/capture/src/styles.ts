@@ -265,7 +265,7 @@ video { object-fit: cover; }
 .shield .mark { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; animation: draw 0.35s 0.3s ease-out forwards; }
 .shield { --_tone: var(--_success); }
 .root[data-verified='false'] .shield { --_tone: var(--_warning); }
-.shield .check, .shield .bang { display: none; }
+.shield .check, .shield .bang, .shield .clock { display: none; }
 .root:not([data-verified='false']) .shield .check, .root[data-verified='false'] .shield .bang { display: inline; }
 
 /* ---- busy haze: starting, checking an upload, verifying a capture ------------------------------ */
@@ -400,6 +400,7 @@ export const SHIELD: string = `<svg class="shield" viewBox="0 0 120 136" aria-hi
   <path class="shine" d="M60 14c12 8 27 13 43 14v12C80 40 55 52 17 78V28c16-1 31-6 43-14z"/>
   <path class="mark check" d="M40 68l14 14 27-29"/>
   <path class="mark bang" d="M60 44v28M60 88v1"/>
+  <path class="mark clock" d="M60 46v24l14 9"/>
 </svg>`;
 
 export const ICONS = {
