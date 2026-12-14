@@ -73,6 +73,15 @@ export const { GET, POST } = faydaKycRoute(kyc);
 app.all('/kyc/*', (c) => kyc.fetch(c.req.raw));
 ```
 
+In Next.js, have Node.js load the server packages instead of bundling them. The face engine reads its models from disk and runs worker threads. Bundled, `next build` fails with `Can't resolve '../../models/'`:
+
+```js
+// next.config.ts
+const nextConfig = {
+  serverExternalPackages: ['fayda-verify', '@fayda-verify/core', '@fayda-verify/scan', '@fayda-verify/liveness'],
+};
+```
+
 `FaydaKyc` keeps the open face checks in memory, so create **one per process** and run a long-lived process. In Next.js, keep it on `globalThis` so that hot reloads don't create a second one:
 
 ```js
