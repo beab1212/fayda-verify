@@ -96,6 +96,8 @@ export const runtime = 'nodejs';
 export const POST = faydaLivenessRoute(liveness);
 ```
 
+In Next.js, also list the server packages in `serverExternalPackages` in `next.config`: `['fayda-verify', '@fayda-verify/core', '@fayda-verify/scan', '@fayda-verify/liveness']`. The engine reads its models from disk and runs worker threads, so it must not be bundled. Keep the gateway on `globalThis`, as [docs/kyc.md](kyc.md#other-frameworks) shows for `FaydaKyc`.
+
 `onVerdict(verdict, req)` is called once per finished check, before the browser hears the result. Use it instead of `take()` to write the verdict into your own session. `onStart({ session, owner, cardSupplied }, req)` is called when a check starts, before the browser hears its session id, so every attempt can be on your record from its first moment, including the ones never finished. `liveness.close()` stops the engine's worker threads.
 
 ### Recording every attempt, and reviewing a mismatch
