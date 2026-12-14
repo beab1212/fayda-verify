@@ -59,8 +59,9 @@ export const LIVENESS_STYLES: string =
 /* ---- verdict ------------------------------------------------------------------------------------- */
 .root[data-state='verifying'] .haze { opacity: 1; visibility: visible; transition-delay: 0s; }
 .root[data-outcome='fail'] .shield { --_tone: var(--_danger); }
-.root[data-state='done']:not([data-outcome='pass']) .btn[data-for='done'] { display: none; }
-.root[data-state='done']:not([data-outcome='pass']) .btn[data-for='retry'] { display: block; }
+.root[data-outcome='complete'] .shield { --_tone: var(--_accent); }
+.root[data-state='done']:not([data-outcome='pass']):not([data-outcome='complete']) .btn[data-for='done'] { display: none; }
+.root[data-state='done']:not([data-outcome='pass']):not([data-outcome='complete']) .btn[data-for='retry'] { display: block; }
 
 @media (forced-colors: active) {
   .art .guide-art { border-color: Highlight; }

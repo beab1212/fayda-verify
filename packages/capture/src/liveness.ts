@@ -40,7 +40,7 @@ export const SESSION_HEADER = 'x-fayda-session';
 const FOCUS_IN: Partial<Record<LivenessState, string>> = { error: '.shutter', done: '.btn' };
 
 /** Properties that may have been set before the element class was defined (see #upgradeProperty). */
-const PROPERTIES = ['endpoint', 'strings', 'headers', 'haptics', 'frameSize', 'jpegQuality', 'closable', 'autostart', 'theme'] as const;
+const PROPERTIES = ['endpoint', 'strings', 'headers', 'haptics', 'frameSize', 'jpegQuality', 'showOutcome', 'closable', 'autostart', 'theme'] as const;
 
 interface Settings {
   strings: LivenessStringOverrides | undefined;
@@ -96,7 +96,7 @@ export interface FaydaLivenessElement {
  * The `<fayda-liveness>` custom element. Register it with `defineFaydaLiveness()` or by importing
  * `@fayda-verify/capture/define`.
  *
- * Attributes: `endpoint`, `autostart`, `closable`, `lang`, `theme`. Everything in
+ * Attributes: `endpoint`, `autostart`, `closable`, `no-outcome`, `lang`, `theme`. Everything in
  * {@link LivenessOptions} is also a property.
  *
  * Events (all bubble): `fayda-liveness` (detail: {@link LivenessOutcome}, advisory), `fayda-done` (the
@@ -260,6 +260,17 @@ export class FaydaLivenessElement extends Base {
     this.#s.jpegQuality = clamp(Number(v), 0.5, 0.95, 0.72);
   }
 
+  /**
+   * Say on the done screen how the check went. Default true; the `no-outcome` attribute turns it off,
+   * and the done screen then only says the check is complete. See {@link LivenessOptions.showOutcome}.
+   */
+  get showOutcome(): boolean {
+    return !this.hasAttribute('no-outcome');
+  }
+  set showOutcome(v: boolean) {
+    this.toggleAttribute('no-outcome', !v);
+  }
+
   /** Show a back button and let Escape cancel. `checkFaydaLiveness` sets this. */
   get closable(): boolean {
     return this.hasAttribute('closable');
@@ -300,6 +311,7 @@ export class FaydaLivenessElement extends Base {
     if (o.haptics !== undefined) this.haptics = o.haptics;
     if (o.frameSize !== undefined) this.frameSize = o.frameSize;
     if (o.jpegQuality !== undefined) this.jpegQuality = o.jpegQuality;
+    if (o.showOutcome !== undefined) this.showOutcome = o.showOutcome;
     return this;
   }
 
@@ -449,13 +461,13 @@ export class FaydaLivenessElement extends Base {
     }
     this.#halt();
     this.#outcome = outcome;
-    const screen = outcomeScreen(outcome, this.#t);
+    const screen = outcomeScreen(outcome, this.#t, this.showOutcome);
     this.#root.dataset['outcome'] = screen.tone;
-    this.#root.dataset['verified'] = String(outcome.passed);
+    this.#root.dataset['verified'] = String(screen.tone === 'pass' || screen.tone === 'complete');
     this.#renderDone();
     this.#setState('done');
     this.#announce(screen.say[0]);
-    if (outcome.passed) this.#vibrate([30, 50, 30]);
+    if (outcome.passed === true || screen.tone === 'complete') this.#vibrate([30, 50, 30]); // a hidden outcome must not show through the vibration either
     this.dispatchEvent(new CustomEvent<LivenessOutcome>('fayda-liveness', { detail: outcome, bubbles: true, composed: true }));
   }
 
@@ -655,7 +667,7 @@ export class FaydaLivenessElement extends Base {
   #renderDone(): void {
     const outcome = this.#outcome;
     if (outcome === null) return;
-    const [title, body] = outcomeScreen(outcome, this.#t).say;
+    const [title, body] = outcomeScreen(outcome, this.#t, this.showOutcome).say;
     (this.#root.querySelector('.done-title') as HTMLElement).textContent = title;
     (this.#root.querySelector('.done-body') as HTMLElement).textContent = body;
   }

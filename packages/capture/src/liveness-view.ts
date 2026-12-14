@@ -58,6 +58,8 @@ export function parseView(data: unknown): LivenessView | null {
 export function parseOutcome(data: unknown, session: string): LivenessOutcome | null {
   if (typeof data !== 'object' || data === null) return null;
   const d = data as Record<string, unknown>;
+  // The server may keep the result to itself: then the check is only known to be complete.
+  if (d['passed'] === null && d['live'] === null) return { session, passed: null, live: null, match: null, reason: null };
   if (typeof d['passed'] !== 'boolean' || typeof d['live'] !== 'boolean') return null;
   const match = d['match'] === 'strong' || d['match'] === 'weak' || d['match'] === 'none' ? d['match'] : null;
   // Whatever the server says, "passed" never stands without "live".
@@ -127,8 +129,9 @@ export function overallProgress(state: LivenessState, view: LivenessView | null)
   return 0.25 + 0.65 * (Math.min(view.total, view.step + within) / view.total);
 }
 
-/** The done screen: which text, and the shield's tone. */
-export function outcomeScreen(outcome: LivenessOutcome, t: LivenessStrings): { say: Say; tone: 'pass' | 'warn' | 'fail' } {
+/** The done screen: which text, and the shield's tone. With `show` false, only that the check is complete. */
+export function outcomeScreen(outcome: LivenessOutcome, t: LivenessStrings, show = true): { say: Say; tone: 'pass' | 'warn' | 'fail' | 'complete' } {
+  if (!show || outcome.passed === null) return { say: t.outcomes.complete, tone: 'complete' };
   if (outcome.passed) return { say: outcome.match === null ? t.outcomes.passed : t.outcomes.matched, tone: 'pass' };
   if (outcome.live && outcome.match === 'weak') return { say: t.outcomes.weak, tone: 'warn' };
   if (outcome.live && outcome.match === 'none') return { say: t.outcomes.mismatch, tone: 'fail' };

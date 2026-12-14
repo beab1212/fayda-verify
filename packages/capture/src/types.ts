@@ -236,9 +236,10 @@ export interface LivenessView {
 export interface LivenessOutcome {
   /** The check's id on your server. */
   readonly session: string;
-  /** Live, and the same person as the card's photo when the server compared one. */
-  readonly passed: boolean;
-  readonly live: boolean;
+  /** Live, and the same person as the card's photo when the server compared one. Null when the server does not say. */
+  readonly passed: boolean | null;
+  /** Null when the server does not say (fayda-verify's `revealOutcome: false`). */
+  readonly live: boolean | null;
   /** The comparison with the card's photo, or null when none was made. */
   readonly match: 'strong' | 'weak' | 'none' | null;
   readonly reason: LivenessReason | null;
@@ -265,4 +266,11 @@ export interface LivenessOptions {
   frameSize?: number;
   /** JPEG quality of the frames sent, 0.5 to 0.95. Default 0.72. */
   jpegQuality?: number;
+  /**
+   * Say on the done screen how the check went (live, matched with the card…). Default true. With
+   * false, the done screen only says the check is complete and offers Continue; your page then shows
+   * what your server decided. For flows where a person reviews what the checks could not settle, or
+   * the result is not the user's to see.
+   */
+  showOutcome?: boolean;
 }

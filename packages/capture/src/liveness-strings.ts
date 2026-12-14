@@ -38,8 +38,11 @@ export interface LivenessStrings {
   anyChallenge: string;
   /** Guidance from the server: as a whole instruction, or its first part under a movement. */
   hints: Record<LivenessHint, Say>;
-  /** The done screen. `weak` and `mismatch` are live but not the card's person; `failed` is not live. */
-  outcomes: Record<'passed' | 'matched' | 'weak' | 'mismatch' | 'failed', Say>;
+  /**
+   * The done screen. `weak` and `mismatch` are live but not the card's person; `failed` is not live;
+   * `complete` is shown instead of any of them when `showOutcome` is false.
+   */
+  outcomes: Record<'passed' | 'matched' | 'weak' | 'mismatch' | 'failed' | 'complete', Say>;
   /** The explanation on the done screen when the check did not pass. */
   reasons: Record<LivenessReason, string>;
   done: string;
@@ -109,6 +112,7 @@ const en: LivenessStrings = {
     weak: ['Face Not Verified', 'You’re live, but the match with your ID card’s photo is too weak. Try again in good light.'],
     mismatch: ['Face Doesn’t Match', 'You’re live, but you don’t match the photo on the ID card.'],
     failed: ['Not Confirmed', 'Some checks didn’t pass.'],
+    complete: ['Face Check Complete', 'Thank you. We’re checking the result.'],
   },
   reasons: {
     CHALLENGE_TIMEOUT: 'Too many movements were missed. Take your time and follow the arrows.',
@@ -174,6 +178,7 @@ const am: LivenessStrings = {
     weak: ['ፊትዎ አልተረጋገጠም', 'ሕያው ነዎት፤ ነገር ግን ከመታወቂያ ካርድዎ ፎቶ ጋር ያለው መመሳሰል በጣም ደካማ ነው። በጥሩ ብርሃን እንደገና ይሞክሩ።'],
     mismatch: ['ፊትዎ አይመሳሰልም', 'ሕያው ነዎት፤ ነገር ግን በመታወቂያ ካርዱ ላይ ካለው ፎቶ ጋር አይመሳሰሉም።'],
     failed: ['አልተረጋገጠም', 'አንዳንድ ፍተሻዎች አላለፉም።'],
+    complete: ['የፊት ማረጋገጫ ተጠናቋል', 'እናመሰግናለን። ውጤቱን እያረጋገጥን ነው።'],
   },
   reasons: {
     CHALLENGE_TIMEOUT: 'በጣም ብዙ እንቅስቃሴዎች ታልፈዋል። ጊዜ ወስደው ቀስቶቹን ይከተሉ።',
